@@ -1,0 +1,46 @@
+{
+ "000037": {
+  "activity": "email",
+  "act_conf": 0.9992,
+  "threat": "phishing",
+  "risk": 0.9998,
+  "reasons": [
+   "ng-netflix-access.net: mentions 'Netflix' but is not an official Netflix domain",
+   "ng-netflix-access.net: many hyphens in domain name",
+   "asks you to verify account details",
+   "artificial deadline",
+   "claims suspicious activity"
+  ]
+ },
+ "000004": {
+  "activity": "video_streaming",
+  "act_conf": 0.9987,
+  "threat": "scam",
+  "risk": 0.9999,
+  "reasons": [
+   "crypto 'doubling' giveaway"
+  ]
+ },
+ "000030": {
+  "activity": "web_browsing",
+  "act_conf": 0.9989,
+  "threat": "malware_download",
+  "risk": 0.9998,
+  "reasons": [
+   "fake software-update lure",
+   "promo-e73ed.top: top-level domain '.top' is frequently abused"
+  ]
+ },
+ "000246": {
+  "activity": "web_browsing",
+  "act_conf": 0.9724,
+  "threat": "suspicious_command",
+  "risk": 1.0,
+  "reasons": [
+   "page instructs you to paste a command into Run (ClickFix)",
+   "203.0.113.207: uses a raw IP address instead of a domain name",
+   "pipes downloaded content directly into an interpreter",
+   "openstreetmap.org: login/verification keywords on an unknown site"
+  ]
+ }
+}
