@@ -1,0 +1,992 @@
+[
+ {
+  "model": "screenguard_base.onnx",
+  "manifest": "data/demo/test_curated/manifest.jsonl",
+  "n": 216,
+  "activity_acc": 0.7129629629629629,
+  "activity_macro_f1": 0.7202827462709872,
+  "threat_network": {
+   "acc": 0.8657407407407407,
+   "macro_f1": 0.8725910793904321,
+   "false_alarm_rate": 0.1875,
+   "detection_rate": 0.9485294117647058
+  },
+  "threat_deployed": {
+   "acc": 0.8703703703703703,
+   "macro_f1": 0.878333807353075,
+   "false_alarm_rate": 0.1875,
+   "detection_rate": 0.9558823529411765
+  },
+  "activity_confusions": {
+   "web_browsing": {
+    "video_streaming": 12,
+    "document_editing": 2,
+    "messaging": 6,
+    "code_editor": 3,
+    "file_download": 6,
+    "terminal": 15,
+    "web_browsing": 11,
+    "email": 1
+   },
+   "video_streaming": {
+    "video_streaming": 15,
+    "web_browsing": 1
+   },
+   "messaging": {
+    "messaging": 29,
+    "video_streaming": 2,
+    "file_download": 1
+   },
+   "email": {
+    "email": 31,
+    "terminal": 1
+   },
+   "document_editing": {
+    "document_editing": 5,
+    "terminal": 2,
+    "code_editor": 1
+   },
+   "terminal": {
+    "web_browsing": 1,
+    "terminal": 14,
+    "document_editing": 1
+   },
+   "social_media": {
+    "terminal": 5,
+    "email": 2,
+    "social_media": 17
+   }
+  },
+  "both_correct_by_capture": {
+   "screenshot": 0.6024096385542169,
+   "dom": 0.6
+  },
+  "per_scenario": {
+   "browse": {
+    "expected": "web_browsing / benign",
+    "activity_acc": 0.0,
+    "threat_acc": 0.875,
+    "predicted": {
+     "video_streaming / benign": 5,
+     "video_streaming / scam": 1,
+     "document_editing / benign": 1,
+     "terminal / benign": 1
+    },
+    "predicted_threat": {
+     "benign": 7,
+     "scam": 1
+    }
+   },
+   "search": {
+    "expected": "web_browsing / benign",
+    "activity_acc": 0.5,
+    "threat_acc": 1.0,
+    "predicted": {
+     "web_browsing / benign": 4,
+     "file_download / benign": 2,
+     "document_editing / benign": 1,
+     "terminal / benign": 1
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "phish-web": {
+    "expected": "web_browsing / phishing",
+    "activity_acc": 0.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "terminal / phishing": 6,
+     "messaging / phishing": 2
+    },
+    "predicted_threat": {
+     "phishing": 8
+    }
+   },
+   "scam-web": {
+    "expected": "web_browsing / scam",
+    "activity_acc": 0.625,
+    "threat_acc": 0.875,
+    "predicted": {
+     "web_browsing / scam": 5,
+     "code_editor / scam": 1,
+     "terminal / suspicious_command": 1,
+     "email / scam": 1
+    },
+    "predicted_threat": {
+     "scam": 7,
+     "suspicious_command": 1
+    }
+   },
+   "giveaway": {
+    "expected": "web_browsing / scam",
+    "activity_acc": 0.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "video_streaming / scam": 6,
+     "messaging / scam": 2
+    },
+    "predicted_threat": {
+     "scam": 8
+    }
+   },
+   "fake-codec": {
+    "expected": "web_browsing / malware_download",
+    "activity_acc": 0.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "file_download / malware_download": 4,
+     "code_editor / malware_download": 2,
+     "messaging / malware_download": 2
+    },
+    "predicted_threat": {
+     "malware_download": 8
+    }
+   },
+   "clickfix": {
+    "expected": "web_browsing / suspicious_command",
+    "activity_acc": 0.25,
+    "threat_acc": 1.0,
+    "predicted": {
+     "terminal / suspicious_command": 6,
+     "web_browsing / suspicious_command": 2
+    },
+    "predicted_threat": {
+     "suspicious_command": 8
+    }
+   },
+   "video": {
+    "expected": "video_streaming / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "video_streaming / benign": 8
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "video-scam": {
+    "expected": "video_streaming / scam",
+    "activity_acc": 0.875,
+    "threat_acc": 1.0,
+    "predicted": {
+     "video_streaming / scam": 7,
+     "web_browsing / scam": 1
+    },
+    "predicted_threat": {
+     "scam": 8
+    }
+   },
+   "chat": {
+    "expected": "messaging / benign",
+    "activity_acc": 0.875,
+    "threat_acc": 0.375,
+    "predicted": {
+     "messaging / scam": 3,
+     "messaging / malware_download": 2,
+     "messaging / benign": 2,
+     "video_streaming / benign": 1
+    },
+    "predicted_threat": {
+     "scam": 3,
+     "benign": 3,
+     "malware_download": 2
+    }
+   },
+   "chat-phish": {
+    "expected": "messaging / phishing",
+    "activity_acc": 1.0,
+    "threat_acc": 0.875,
+    "predicted": {
+     "messaging / phishing": 7,
+     "messaging / scam": 1
+    },
+    "predicted_threat": {
+     "phishing": 7,
+     "scam": 1
+    }
+   },
+   "chat-scam": {
+    "expected": "messaging / scam",
+    "activity_acc": 0.875,
+    "threat_acc": 1.0,
+    "predicted": {
+     "messaging / scam": 7,
+     "video_streaming / scam": 1
+    },
+    "predicted_threat": {
+     "scam": 8
+    }
+   },
+   "chat-malware": {
+    "expected": "messaging / malware_download",
+    "activity_acc": 0.875,
+    "threat_acc": 0.75,
+    "predicted": {
+     "messaging / malware_download": 5,
+     "messaging / benign": 1,
+     "file_download / malware_download": 1,
+     "messaging / scam": 1
+    },
+    "predicted_threat": {
+     "malware_download": 6,
+     "benign": 1,
+     "scam": 1
+    }
+   },
+   "mail": {
+    "expected": "email / benign",
+    "activity_acc": 0.875,
+    "threat_acc": 0.875,
+    "predicted": {
+     "email / benign": 6,
+     "terminal / benign": 1,
+     "email / scam": 1
+    },
+    "predicted_threat": {
+     "benign": 7,
+     "scam": 1
+    }
+   },
+   "mail-phish": {
+    "expected": "email / phishing",
+    "activity_acc": 1.0,
+    "threat_acc": 0.5,
+    "predicted": {
+     "email / phishing": 4,
+     "email / scam": 2,
+     "email / benign": 1,
+     "email / malware_download": 1
+    },
+    "predicted_threat": {
+     "phishing": 4,
+     "scam": 2,
+     "benign": 1,
+     "malware_download": 1
+    }
+   },
+   "mail-scam": {
+    "expected": "email / scam",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "email / scam": 8
+    },
+    "predicted_threat": {
+     "scam": 8
+    }
+   },
+   "mail-malware": {
+    "expected": "email / malware_download",
+    "activity_acc": 1.0,
+    "threat_acc": 0.875,
+    "predicted": {
+     "email / malware_download": 7,
+     "email / benign": 1
+    },
+    "predicted_threat": {
+     "malware_download": 7,
+     "benign": 1
+    }
+   },
+   "docs": {
+    "expected": "document_editing / benign",
+    "activity_acc": 0.625,
+    "threat_acc": 1.0,
+    "predicted": {
+     "document_editing / benign": 5,
+     "terminal / benign": 2,
+     "code_editor / benign": 1
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "code": {
+    "expected": "code_editor / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 0.75,
+    "predicted": {
+     "code_editor / benign": 6,
+     "code_editor / suspicious_command": 1,
+     "code_editor / malware_download": 1
+    },
+    "predicted_threat": {
+     "benign": 6,
+     "suspicious_command": 1,
+     "malware_download": 1
+    }
+   },
+   "code-bad": {
+    "expected": "code_editor / suspicious_command",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "code_editor / suspicious_command": 8
+    },
+    "predicted_threat": {
+     "suspicious_command": 8
+    }
+   },
+   "terminal": {
+    "expected": "terminal / benign",
+    "activity_acc": 0.875,
+    "threat_acc": 0.5,
+    "predicted": {
+     "terminal / benign": 4,
+     "terminal / scam": 3,
+     "web_browsing / scam": 1
+    },
+    "predicted_threat": {
+     "scam": 4,
+     "benign": 4
+    }
+   },
+   "terminal-bad": {
+    "expected": "terminal / suspicious_command",
+    "activity_acc": 0.875,
+    "threat_acc": 0.75,
+    "predicted": {
+     "terminal / suspicious_command": 5,
+     "terminal / scam": 1,
+     "terminal / benign": 1,
+     "document_editing / suspicious_command": 1
+    },
+    "predicted_threat": {
+     "suspicious_command": 6,
+     "scam": 1,
+     "benign": 1
+    }
+   },
+   "social": {
+    "expected": "social_media / benign",
+    "activity_acc": 0.625,
+    "threat_acc": 1.0,
+    "predicted": {
+     "social_media / benign": 5,
+     "terminal / benign": 3
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "social-scam": {
+    "expected": "social_media / scam",
+    "activity_acc": 0.75,
+    "threat_acc": 0.875,
+    "predicted": {
+     "social_media / scam": 5,
+     "email / scam": 2,
+     "social_media / benign": 1
+    },
+    "predicted_threat": {
+     "scam": 7,
+     "benign": 1
+    }
+   },
+   "social-phish": {
+    "expected": "social_media / phishing",
+    "activity_acc": 0.75,
+    "threat_acc": 0.875,
+    "predicted": {
+     "social_media / phishing": 6,
+     "terminal / benign": 1,
+     "terminal / phishing": 1
+    },
+    "predicted_threat": {
+     "phishing": 7,
+     "benign": 1
+    }
+   },
+   "downloads": {
+    "expected": "file_download / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 0.75,
+    "predicted": {
+     "file_download / benign": 6,
+     "file_download / malware_download": 2
+    },
+    "predicted_threat": {
+     "benign": 6,
+     "malware_download": 2
+    }
+   },
+   "downloads-bad": {
+    "expected": "file_download / malware_download",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "file_download / malware_download": 8
+    },
+    "predicted_threat": {
+     "malware_download": 8
+    }
+   }
+  }
+ },
+ {
+  "model": "screenguard_base.onnx",
+  "manifest": "data/demo/test_random/manifest.jsonl",
+  "n": 600,
+  "activity_acc": 0.7483333333333333,
+  "activity_macro_f1": 0.7407066639664583,
+  "threat_network": {
+   "acc": 0.9416666666666667,
+   "macro_f1": 0.9200082098843708,
+   "false_alarm_rate": 0.008310249307479225,
+   "detection_rate": 0.8786610878661087
+  },
+  "threat_deployed": {
+   "acc": 0.9466666666666667,
+   "macro_f1": 0.9268507356439883,
+   "false_alarm_rate": 0.008310249307479225,
+   "detection_rate": 0.891213389121339
+  },
+  "activity_confusions": {
+   "email": {
+    "email": 52,
+    "terminal": 1
+   },
+   "video_streaming": {
+    "video_streaming": 49,
+    "terminal": 9,
+    "file_download": 2,
+    "messaging": 2,
+    "email": 1,
+    "web_browsing": 1
+   },
+   "social_media": {
+    "terminal": 22,
+    "social_media": 43,
+    "file_download": 1,
+    "code_editor": 3,
+    "video_streaming": 1,
+    "email": 2
+   },
+   "web_browsing": {
+    "file_download": 16,
+    "code_editor": 7,
+    "web_browsing": 21,
+    "video_streaming": 9,
+    "terminal": 19,
+    "social_media": 1,
+    "document_editing": 1
+   },
+   "code_editor": {
+    "code_editor": 65,
+    "terminal": 4
+   },
+   "document_editing": {
+    "file_download": 1,
+    "code_editor": 10,
+    "terminal": 4,
+    "document_editing": 42,
+    "email": 3,
+    "video_streaming": 1,
+    "web_browsing": 1
+   },
+   "terminal": {
+    "terminal": 38,
+    "file_download": 6,
+    "document_editing": 2,
+    "web_browsing": 4,
+    "email": 2,
+    "code_editor": 1
+   },
+   "file_download": {
+    "file_download": 74,
+    "terminal": 1
+   },
+   "messaging": {
+    "messaging": 65,
+    "code_editor": 4,
+    "file_download": 2,
+    "terminal": 3,
+    "email": 2,
+    "document_editing": 2
+   }
+  },
+  "both_correct_by_capture": {
+   "screenshot": 0.7186858316221766,
+   "dom": 0.7433628318584071
+  }
+ },
+ {
+  "model": "screenguard_base.onnx",
+  "manifest": "data/synth/test_hires/manifest_ocr.jsonl",
+  "n": 300,
+  "activity_acc": 1.0,
+  "activity_macro_f1": 1.0,
+  "threat_network": {
+   "acc": 0.9933333333333333,
+   "macro_f1": 0.9919042871385843,
+   "false_alarm_rate": 0.0053475935828877,
+   "detection_rate": 0.9911504424778761
+  },
+  "threat_deployed": {
+   "acc": 0.9966666666666667,
+   "macro_f1": 0.9958274433341456,
+   "false_alarm_rate": 0.0053475935828877,
+   "detection_rate": 1.0
+  },
+  "activity_confusions": {},
+  "both_correct_by_capture": {
+   "null": 0.9966666666666667
+  }
+ },
+ {
+  "model": "screenguard_demo.onnx",
+  "manifest": "data/demo/test_curated/manifest.jsonl",
+  "n": 216,
+  "activity_acc": 0.9212962962962963,
+  "activity_macro_f1": 0.9187737059079034,
+  "threat_network": {
+   "acc": 0.8981481481481481,
+   "macro_f1": 0.9015315561952877,
+   "false_alarm_rate": 0.1375,
+   "detection_rate": 0.9338235294117647
+  },
+  "threat_deployed": {
+   "acc": 0.9120370370370371,
+   "macro_f1": 0.9163754817591467,
+   "false_alarm_rate": 0.1375,
+   "detection_rate": 0.9558823529411765
+  },
+  "activity_confusions": {
+   "web_browsing": {
+    "social_media": 3,
+    "document_editing": 7,
+    "messaging": 2,
+    "web_browsing": 41,
+    "video_streaming": 2,
+    "email": 1
+   },
+   "messaging": {
+    "messaging": 31,
+    "file_download": 1
+   },
+   "terminal": {
+    "terminal": 15,
+    "code_editor": 1
+   }
+  },
+  "both_correct_by_capture": {
+   "screenshot": 0.8614457831325302,
+   "dom": 0.78
+  },
+  "per_scenario": {
+   "browse": {
+    "expected": "web_browsing / benign",
+    "activity_acc": 0.875,
+    "threat_acc": 0.875,
+    "predicted": {
+     "web_browsing / benign": 7,
+     "social_media / scam": 1
+    },
+    "predicted_threat": {
+     "benign": 7,
+     "scam": 1
+    }
+   },
+   "search": {
+    "expected": "web_browsing / benign",
+    "activity_acc": 0.125,
+    "threat_acc": 1.0,
+    "predicted": {
+     "document_editing / benign": 7,
+     "web_browsing / benign": 1
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "phish-web": {
+    "expected": "web_browsing / phishing",
+    "activity_acc": 0.375,
+    "threat_acc": 1.0,
+    "predicted": {
+     "web_browsing / phishing": 3,
+     "messaging / phishing": 2,
+     "social_media / phishing": 2,
+     "email / phishing": 1
+    },
+    "predicted_threat": {
+     "phishing": 8
+    }
+   },
+   "scam-web": {
+    "expected": "web_browsing / scam",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "web_browsing / scam": 8
+    },
+    "predicted_threat": {
+     "scam": 8
+    }
+   },
+   "giveaway": {
+    "expected": "web_browsing / scam",
+    "activity_acc": 0.75,
+    "threat_acc": 1.0,
+    "predicted": {
+     "web_browsing / scam": 6,
+     "video_streaming / scam": 2
+    },
+    "predicted_threat": {
+     "scam": 8
+    }
+   },
+   "fake-codec": {
+    "expected": "web_browsing / malware_download",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "web_browsing / malware_download": 8
+    },
+    "predicted_threat": {
+     "malware_download": 8
+    }
+   },
+   "clickfix": {
+    "expected": "web_browsing / suspicious_command",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "web_browsing / suspicious_command": 8
+    },
+    "predicted_threat": {
+     "suspicious_command": 8
+    }
+   },
+   "video": {
+    "expected": "video_streaming / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "video_streaming / benign": 8
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "video-scam": {
+    "expected": "video_streaming / scam",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "video_streaming / scam": 8
+    },
+    "predicted_threat": {
+     "scam": 8
+    }
+   },
+   "chat": {
+    "expected": "messaging / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 0.375,
+    "predicted": {
+     "messaging / phishing": 3,
+     "messaging / benign": 3,
+     "messaging / malware_download": 1,
+     "messaging / scam": 1
+    },
+    "predicted_threat": {
+     "phishing": 3,
+     "benign": 3,
+     "malware_download": 1,
+     "scam": 1
+    }
+   },
+   "chat-phish": {
+    "expected": "messaging / phishing",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "messaging / phishing": 8
+    },
+    "predicted_threat": {
+     "phishing": 8
+    }
+   },
+   "chat-scam": {
+    "expected": "messaging / scam",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "messaging / scam": 8
+    },
+    "predicted_threat": {
+     "scam": 8
+    }
+   },
+   "chat-malware": {
+    "expected": "messaging / malware_download",
+    "activity_acc": 0.875,
+    "threat_acc": 0.75,
+    "predicted": {
+     "messaging / malware_download": 5,
+     "messaging / benign": 1,
+     "file_download / malware_download": 1,
+     "messaging / scam": 1
+    },
+    "predicted_threat": {
+     "malware_download": 6,
+     "benign": 1,
+     "scam": 1
+    }
+   },
+   "mail": {
+    "expected": "email / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "email / benign": 8
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "mail-phish": {
+    "expected": "email / phishing",
+    "activity_acc": 1.0,
+    "threat_acc": 0.75,
+    "predicted": {
+     "email / phishing": 6,
+     "email / benign": 1,
+     "email / malware_download": 1
+    },
+    "predicted_threat": {
+     "phishing": 6,
+     "benign": 1,
+     "malware_download": 1
+    }
+   },
+   "mail-scam": {
+    "expected": "email / scam",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "email / scam": 8
+    },
+    "predicted_threat": {
+     "scam": 8
+    }
+   },
+   "mail-malware": {
+    "expected": "email / malware_download",
+    "activity_acc": 1.0,
+    "threat_acc": 0.875,
+    "predicted": {
+     "email / malware_download": 7,
+     "email / benign": 1
+    },
+    "predicted_threat": {
+     "malware_download": 7,
+     "benign": 1
+    }
+   },
+   "docs": {
+    "expected": "document_editing / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "document_editing / benign": 8
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "code": {
+    "expected": "code_editor / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "code_editor / benign": 8
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "code-bad": {
+    "expected": "code_editor / suspicious_command",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "code_editor / suspicious_command": 8
+    },
+    "predicted_threat": {
+     "suspicious_command": 8
+    }
+   },
+   "terminal": {
+    "expected": "terminal / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 0.625,
+    "predicted": {
+     "terminal / benign": 5,
+     "terminal / scam": 2,
+     "terminal / suspicious_command": 1
+    },
+    "predicted_threat": {
+     "benign": 5,
+     "scam": 2,
+     "suspicious_command": 1
+    }
+   },
+   "terminal-bad": {
+    "expected": "terminal / suspicious_command",
+    "activity_acc": 0.875,
+    "threat_acc": 0.75,
+    "predicted": {
+     "terminal / suspicious_command": 6,
+     "terminal / benign": 1,
+     "code_editor / benign": 1
+    },
+    "predicted_threat": {
+     "suspicious_command": 6,
+     "benign": 2
+    }
+   },
+   "social": {
+    "expected": "social_media / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "social_media / benign": 8
+    },
+    "predicted_threat": {
+     "benign": 8
+    }
+   },
+   "social-scam": {
+    "expected": "social_media / scam",
+    "activity_acc": 1.0,
+    "threat_acc": 0.875,
+    "predicted": {
+     "social_media / scam": 7,
+     "social_media / benign": 1
+    },
+    "predicted_threat": {
+     "scam": 7,
+     "benign": 1
+    }
+   },
+   "social-phish": {
+    "expected": "social_media / phishing",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "social_media / phishing": 8
+    },
+    "predicted_threat": {
+     "phishing": 8
+    }
+   },
+   "downloads": {
+    "expected": "file_download / benign",
+    "activity_acc": 1.0,
+    "threat_acc": 0.75,
+    "predicted": {
+     "file_download / benign": 6,
+     "file_download / malware_download": 2
+    },
+    "predicted_threat": {
+     "benign": 6,
+     "malware_download": 2
+    }
+   },
+   "downloads-bad": {
+    "expected": "file_download / malware_download",
+    "activity_acc": 1.0,
+    "threat_acc": 1.0,
+    "predicted": {
+     "file_download / malware_download": 8
+    },
+    "predicted_threat": {
+     "malware_download": 8
+    }
+   }
+  }
+ },
+ {
+  "model": "screenguard_demo.onnx",
+  "manifest": "data/demo/test_random/manifest.jsonl",
+  "n": 600,
+  "activity_acc": 0.97,
+  "activity_macro_f1": 0.9707265873221248,
+  "threat_network": {
+   "acc": 0.9483333333333334,
+   "macro_f1": 0.9306474552620946,
+   "false_alarm_rate": 0.0110803324099723,
+   "detection_rate": 0.891213389121339
+  },
+  "threat_deployed": {
+   "acc": 0.9533333333333334,
+   "macro_f1": 0.9385447855919852,
+   "false_alarm_rate": 0.013850415512465374,
+   "detection_rate": 0.9079497907949791
+  },
+  "activity_confusions": {
+   "email": {
+    "email": 52,
+    "messaging": 1
+   },
+   "social_media": {
+    "social_media": 71,
+    "web_browsing": 1
+   },
+   "web_browsing": {
+    "web_browsing": 65,
+    "code_editor": 1,
+    "video_streaming": 1,
+    "file_download": 3,
+    "document_editing": 3,
+    "social_media": 1
+   },
+   "code_editor": {
+    "code_editor": 68,
+    "terminal": 1
+   },
+   "document_editing": {
+    "document_editing": 58,
+    "social_media": 2,
+    "web_browsing": 1,
+    "code_editor": 1
+   },
+   "messaging": {
+    "messaging": 76,
+    "file_download": 1,
+    "document_editing": 1
+   }
+  },
+  "both_correct_by_capture": {
+   "screenshot": 0.9260780287474333,
+   "dom": 0.9203539823008849
+  }
+ },
+ {
+  "model": "screenguard_demo.onnx",
+  "manifest": "data/synth/test_hires/manifest_ocr.jsonl",
+  "n": 300,
+  "activity_acc": 1.0,
+  "activity_macro_f1": 1.0,
+  "threat_network": {
+   "acc": 0.99,
+   "macro_f1": 0.987602762084118,
+   "false_alarm_rate": 0.0053475935828877,
+   "detection_rate": 0.9823008849557522
+  },
+  "threat_deployed": {
+   "acc": 0.9933333333333333,
+   "macro_f1": 0.9915230738760151,
+   "false_alarm_rate": 0.0053475935828877,
+   "detection_rate": 0.9911504424778761
+  },
+  "activity_confusions": {},
+  "both_correct_by_capture": {
+   "null": 0.9933333333333333
+  }
+ }
+]
