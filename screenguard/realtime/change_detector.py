@@ -31,10 +31,13 @@ class ChangeDetector:
         self._hash: Optional[np.ndarray] = None
         self._thumb: Optional[np.ndarray] = None
         self._t_last: float = -1e9
+        self.last_hash: Optional[np.ndarray] = None  # this frame's hash and the reference it was compared with
+        self.ref_hash: Optional[np.ndarray] = None
 
     def update(self, img: Image.Image, now: float) -> Tuple[bool, dict]:
         """Return ``(changed, info)``; the reference frame updates only on change."""
         h, t = dhash(img), thumb(img)
+        self.last_hash, self.ref_hash = h, self._hash
         if self._hash is None:
             changed, bits, delta = True, -1, -1.0
         else:

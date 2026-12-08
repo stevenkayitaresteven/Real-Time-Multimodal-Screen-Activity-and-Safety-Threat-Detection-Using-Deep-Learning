@@ -241,11 +241,12 @@ export class DesktopOS {
       if (e.button !== 0 || w.max) return;
       if (mode === 'move' && e.target.closest('button,input,.tab,.no-drag')) return;
       e.preventDefault();
-      const wr = this.work.getBoundingClientRect();
+      const wr = { width: this.work.offsetWidth, height: this.work.offsetHeight };
+      const k = this.work.getBoundingClientRect().width / (wr.width || 1) || 1;  // on-screen px per layout px (the desktop can be scaled)
       const start = { x: e.clientX, y: e.clientY, l: winEl.offsetLeft, t: winEl.offsetTop, w: winEl.offsetWidth, h: winEl.offsetHeight };
       winEl.classList.add('win-dragging');
       const moveH = (ev) => {
-        const dx = ev.clientX - start.x, dy = ev.clientY - start.y;
+        const dx = (ev.clientX - start.x) / k, dy = (ev.clientY - start.y) / k;
         let g;
         if (mode === 'move') {
           const l = clamp(start.l + dx, -start.w + 80, wr.width - 80), t = clamp(start.t + dy, 0, wr.height - 40);

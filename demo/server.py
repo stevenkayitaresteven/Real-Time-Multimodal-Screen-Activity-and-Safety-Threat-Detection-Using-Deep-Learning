@@ -44,6 +44,7 @@ from PIL import Image  # noqa: E402
 from relay import Relay  # noqa: E402
 from screenguard.analysis.decision import MODES  # noqa: E402
 from screenguard.data.preprocess import letterbox, preprocess  # noqa: E402
+from screenguard.explain.attention import fusion_attention, top_pieces  # noqa: E402
 from screenguard.explain.occlusion import text_occlusion  # noqa: E402
 from screenguard.nsfw_expert import load_nsfw_expert  # noqa: E402
 from screenguard.ocr.engine import build_ocr  # noqa: E402
@@ -68,6 +69,13 @@ def b64_image(img: Image.Image, fmt: str = "PNG", quality: int = 85) -> str:
     buf = io.BytesIO()
     img.save(buf, format=fmt, quality=quality)
     return f"data:image/{fmt.lower()};base64,{base64.b64encode(buf.getvalue()).decode()}"
+
+
+def hexbits(bits) -> Optional[str]:
+    """A boolean hash as hex (256 bits -> 64 characters) for the page to draw."""
+    if bits is None:
+        return None
+    return np.packbits(np.asarray(bits, dtype=bool)).tobytes().hex()
 
 
 def decode_data_url(s: str) -> Image.Image:
@@ -124,6 +132,7 @@ class Session:
         self.last_image: Optional[Image.Image] = None
         self.last_text = ""
         self.last_attributed: Optional[str] = None
+        self.inside_on = False  # the page shows "Inside the network": send fusion attention after each analysed frame
         self.stats = {"frames": 0, "analyzed": 0, "agree": 0, "judged": 0}
 
     def reset(self) -> None:
@@ -159,12 +168,57 @@ class Session:
             out["model_input"] = b64_image(letterbox(img, tuple(self.engine.backend.meta["img_size"])))
             out["text_preview"] = res.get("_text", "")[:1200]
             out["text_source"] = "dom" if text is not None else res["ocr"]["engine"]
+        out["trace"] = self.trace(res)
         truth = msg.get("focused_app")  # window-manager ground truth, only used for the live agreement counter
         if truth:
             self.stats["judged"] += 1
             self.stats["agree"] += int(truth == res["activity"]["label"])
         out["stats"] = dict(self.stats)
         out["server_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        return out
+
+    def trace(self, res: Dict) -> Dict:
+        """What every stage of the pipeline did with this frame, for the page's "How it works" view.
+
+        Values come from the analyser's own state: the change detector's hashes and thresholds, the network's
+        per-frame probabilities before smoothing, the rule evidence and the noisy-OR result, and the smoothed risk
+        with the alert state machine's thresholds and counters."""
+        an, cfg = self.analyzer, self.analyzer.cfg
+        raw = an._raw or {}
+        tasks = self.engine.backend.meta["tasks"]
+        sm = an.alerts["threat"]
+        p_fused = raw.get("p_threat")
+        probs = raw.get("probs", {})
+        return {
+            "change": {"hash": hexbits(an.change.last_hash), "ref": hexbits(an.change.ref_hash), "bits": res["change"]["hash_bits"],
+                       "bits_on": cfg.change_hash_bits, "delta": res["change"]["pixel_delta"], "delta_on": cfg.change_pixel_delta,
+                       "max_interval_s": cfg.max_interval_s, "size": 16},
+            "net": {t: {c: round(float(p), 4) for c, p in zip(tasks[t], probs[t])} for t in ("activity", "threat") if t in probs},
+            "fused": None if p_fused is None else {c: round(float(p), 4) for c, p in zip(tasks["threat"], p_fused)},
+            "alert": {"risk_raw": None if p_fused is None else round(float(1 - p_fused[0]), 4), "risk": res["threat"]["risk"],
+                      "alpha": cfg.ema_alpha, "on": sm.on, "off": sm.off, "min_on": sm.min_on, "min_off": sm.min_off,
+                      "active": sm.active, "label": sm.label, "above": sm._above, "below": sm._below},
+        }
+
+    def inside(self, frame_id=None) -> Dict:
+        """Fusion attention of each task token for the last analysed frame (screenguard/explain/attention.py)."""
+        if self.engine.explainer is None or self.last_image is None:
+            return {"type": "inside", "error": "Needs demo/models/*.pt and PyTorch."}
+        model, cfg = self.engine.explainer
+        t0 = time.perf_counter()
+        with self.engine.explain_lock:
+            r = fusion_attention(model, self.last_image, self.last_text, tuple(cfg.data.img_size), cfg.data.max_text_len,
+                                 self.analyzer.temps)
+        tasks = self.engine.backend.meta["tasks"]
+        out = {"type": "inside", "id": frame_id, "grid": r["grid"], "pieces": r["pieces"], "n_text_tokens": r["n_text_tokens"],
+               "has_text": r["has_text"], "trained": self.engine.backend.meta.get("tasks_trained", list(tasks)), "tasks": {}}
+        for t, a in r["tasks"].items():
+            vmax = max(a["visual"] or [0]) or 1.0
+            tmax = max(a["text"] or [0]) or 1.0
+            out["tasks"][t] = {"visual": [round(v / vmax, 3) for v in a["visual"]], "text": [round(v / tmax, 3) for v in a["text"]],
+                               "share_text": round(a["share_text"], 3), "top": [[p, round(w / tmax, 3)] for p, w in top_pieces(r["pieces"], a["text"], 6)],
+                               "probs": {c: round(float(p), 4) for c, p in zip(tasks[t], a["probs"])}}
+        out["ms"] = round((time.perf_counter() - t0) * 1000, 1)
         return out
 
     def attribute(self, frame_id=None, min_p: float = 0.5) -> Optional[Dict]:
@@ -249,6 +303,8 @@ def create_app(engine: Engine, relay: Optional[Relay] = None) -> FastAPI:
                     out = await asyncio.to_thread(session.process, msg)
                     out["dropped"] = dropped
                     await sock.send_text(json.dumps(out))
+                    if out.get("analyzed") and session.inside_on:  # "Inside the network" is open on the page
+                        await sock.send_text(json.dumps(await asyncio.to_thread(session.inside, out["id"])))
                     if out.get("analyzed"):  # explain the network's suspicion right after the verdict
                         att = await asyncio.to_thread(session.attribute, out["id"])
                         if att:
@@ -270,6 +326,10 @@ def create_app(engine: Engine, relay: Optional[Relay] = None) -> FastAPI:
                     session.reset()
                 elif kind == "mode":
                     await sock.send_text(json.dumps(session.set_decision(str(msg.get("decision")))))
+                elif kind == "inside":
+                    session.inside_on = bool(msg.get("on", True))
+                    if session.inside_on and session.last_image is not None:
+                        await sock.send_text(json.dumps(await asyncio.to_thread(session.inside)))
                 elif kind == "explain":
                     await sock.send_text(json.dumps(await asyncio.to_thread(session.explain, msg.get("task", "threat"))))
         except WebSocketDisconnect:
