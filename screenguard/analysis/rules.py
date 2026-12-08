@@ -59,7 +59,8 @@ RULES: List[Rule] = [
     _r("CLICKFIX", "suspicious_command", 0.75, r"(win(dows)?\s*\+\s*r)[\s\S]{0,200}(ctrl\s*\+\s*v|paste)", "page instructs you to paste a command into Run (ClickFix)"),
     _r("MACRO_AUTOOPEN_SHELL", "suspicious_command", 0.70, r"sub\s+auto_?open\(\)[\s\S]{0,120}shell", "Office macro that runs a shell on open"),
     # ---- malware downloads -------------------------------------------------
-    _r("DOUBLE_EXTENSION", "malware_download", 0.85, r"\b[\w\-]+\.(pdf|docx?|xlsx?|jpe?g|png|txt|mp4)\.(exe|scr|bat|cmd|js|vbs|msi|ps1|jar|com|pif|hta)\b",
+    # the first dot may be read as a comma by OCR on small UI fonts ("IMG_2291,jpg.exe")
+    _r("DOUBLE_EXTENSION", "malware_download", 0.85, r"\b[\w\-]+[.,](pdf|docx?|xlsx?|jpe?g|png|txt|mp4)\.(exe|scr|bat|cmd|js|vbs|msi|ps1|jar|com|pif|hta)\b",
        "file name hides an executable behind a document extension"),
     _r("CRACK_KEYGEN", "malware_download", 0.70, r"\b[\w\-]*(crack|keygen|activator|patch|generator|hack|cheat)[\w\-]*\.(exe|msi|scr|apk|zip|rar)\b",
        "pirated software / generator executables commonly carry malware"),

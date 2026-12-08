@@ -16,6 +16,15 @@ Next to it, the **ScreenGuard** panel streams the desktop's pixels to the real S
 
 Nothing is faked. The labels, scores, alerts, OCR text and latencies in the panel are what the model returned for the frame it was sent. The guided tour also shows a step as wrong when the model gets it wrong.
 
+**Watch it:** [2-minute walkthrough video](../docs/demo/screenguard-live-lab.mp4). It shows tab capture, the full guided tour, a Grad-CAM explanation and the Model tab, recorded live against the adapted model on a 4-core CPU.
+
+| | |
+|---|---|
+| ![Tech-support scam: the scam verdict with the evidence the rules and the URL check found](../docs/demo/live-scam.jpg) | ![Grad-CAM for the "curl … \| sudo bash" verdict](../docs/demo/gradcam.jpg) |
+| A tech-support scam: the network, the rules and the URL check agree, and the panel lists their evidence. | **Why?** Grad-CAM over the vision branch, with the OCR words the model read. |
+| ![Model tab: the letterboxed network input, the OCR text and the per-stage latency](../docs/demo/model-tab.jpg) | ![End of the guided tour: activity right in 19 of 19 steps, threat in 17 of 19](../docs/demo/tour-done.jpg) |
+| **Model tab:** what the network sees and reads, and where the 0.5–0.8 s per frame goes. | The end of the tour in the video's run. It reports its own score and lists the two steps it got wrong. |
+
 ## Run it
 
 ```bash
@@ -31,7 +40,7 @@ On the welcome screen, choose how the panel sees the desktop:
 
 - **Start live protection** uses tab capture. The browser asks what to share; pick *this tab*. In Chrome and Edge the stream is cut to the desktop element, so the panel and the alerts never appear in the frames. You can also share a window or your whole screen, and ScreenGuard will analyse that instead.
 - **Use DOM snapshots** works in any browser and needs no permission. The desktop is redrawn into a canvas a little more than once a second.
-- **Guided tour** walks through all nine activities and every threat type, in 19 steps and about 3 minutes.
+- **Guided tour** walks through all nine activities and every threat type, in 19 steps and about 2 minutes.
 
 ## What to try
 
@@ -65,7 +74,47 @@ On 4 CPU cores with nothing else running, a changed frame takes about 0.6–0.8 
 
 ## How well it works
 
-<!-- RESULTS -->
+Each number comes from single frames sent through the deployed pipeline: Tesseract OCR, the network, then rules and fusion. No test screen was trained on. The script is `demo/tools/evaluate_demo.py`; the full results, including per-scenario tables, are in `demo/models/eval.json` and `demo/models/eval.md`.
+
+- **Hand-written scenarios** (216 screens): the 27 scenarios from `content.js`, each rendered in 8 random layouts. A layout varies the screen size, window position and size, 0–2 background windows, the wallpaper and the capture path. Their text and page designs never appear in training.
+- **Random desktop scenes** (600 screens): fresh scenes from the generator the model was adapted on, with a seed not used in training.
+- **Original benchmark** (300 screens): the project's high-resolution synthetic test set. It checks that the adaptation did not break the original domain.
+
+All values are percentages. *Deployed* is the threat verdict the panel shows (network ⊕ rules). *False alarms* is the share of benign screens flagged as any threat. *Detected* is the share of threat screens flagged as any threat.
+
+| Test set | Model | Activity acc. | Threat acc. (deployed) | False alarms | Detected |
+|---|---|--:|--:|--:|--:|
+| Hand-written scenarios | base | 71.3 | 87.0 | 18.8 | 95.6 |
+| | **adapted** | **92.1** | **91.2** | **13.8** | 95.6 |
+| Random desktop scenes | base | 74.8 | 94.7 | 0.8 | 89.1 |
+| | **adapted** | **97.0** | **95.3** | 1.4 | **90.8** |
+| Original benchmark | base | 100.0 | 99.7 | 0.5 | 100.0 |
+| | **adapted** | 100.0 | 99.3 | 0.5 | 99.1 |
+
+The base model already read threats well, because most of a threat's evidence is in the text. It did not know what this desktop's windows look like, so it often named the wrong activity. For example, it read the news site as video streaming and the PayPal look-alike as a terminal. Adapting the vision side fixed most of that and kept the original benchmark intact.
+
+**Where the adapted model is still wrong** (hand-written scenarios, out of 8 layouts each):
+
+- **Activity.** The search results page is read as document editing 7 times: it is a white page of text blocks. The fake PayPal page gets the wrong activity 5 times, but its threat is caught every time.
+- **False alarms.**
+  - The family chat is flagged 5 times, 3 of them as phishing. The guided tour can show the same mistake live.
+  - The terminal running `git status` and `pytest` is flagged 3 times.
+  - The Downloads folder with a signed Python installer (`.exe`) is flagged as malware 2 times.
+- **Misses or wrong threat type.**
+  - The Netflix look-alike email: 2 times.
+  - `curl … | sudo bash` in the terminal: 2 times.
+  - The `.jpg.exe` chat attachment: 2 times.
+  - The `.pdf.exe` invoice: once.
+
+  These misses mostly come from OCR. Small UI fonts give Tesseract trouble: in the attachment's frames it read `IMG_2291,jpg.exe`, `pg.exe` or nothing at all ([this miss in the tour](../docs/demo/live-attachment-miss.jpg)). The double-extension rule now also accepts a comma in place of the first dot. That change came from these frames, and it changed no number above.
+
+**How the adapted model was chosen.** Read this before quoting the numbers.
+
+1. The first adaptation fine-tuned all weights. On the hand-written scenarios it reached 99.5% activity accuracy, but 32.5% false alarms. On random scenes it did slightly better than the final model: 99.7% activity, 96.7% threat accuracy.
+2. Its errors showed that the text encoder had latched onto quirks of the generated training text. A plain `git status`/`pytest` terminal was flagged in every layout, 7 times as a scam. The domain gap is visual, so the final model keeps the text encoder frozen and adapts only vision, fusion and the heads (`train.freeze: [text]` in `configs/finetune_demo.yaml`). That trades 7 points of activity accuracy for less than half the false alarms.
+3. Analysing those errors also showed a labelling mistake in the test set. The "benign" inbox and chat list still listed the phishing, scam and `.exe` items from the threat scenarios. They were removed, and every number above uses the corrected scenarios.
+
+Because of steps 2 and 3, the choice between the two models was made after looking at the hand-written scenarios. Treat them as a validation set rather than a blind test. The random-scene test set played no part in that choice.
 
 ## Honest notes
 
@@ -101,7 +150,10 @@ python demo/tools/render_dataset.py --out data/demo/train --n 4000 --seed 1
 python demo/tools/render_dataset.py --out data/demo/val   --n 600  --seed 2
 python demo/tools/render_dataset.py --out data/demo/test_random  --n 600 --seed 4
 python demo/tools/render_dataset.py --out data/demo/test_curated --curated 8 --seed 3
+# also needs the synthetic sets used by configs/finetune_ocr.yaml (see docs/EXPERIMENTS.md)
+# and runs/ocr_finetune/best.pt to start from
 screenguard train --config configs/finetune_demo.yaml
+cp runs/demo_finetune/best.pt demo/models/screenguard_demo.pt   # for Grad-CAM
 screenguard export --checkpoint runs/demo_finetune/best.pt --out demo/models/screenguard_demo.onnx --no-quantize
 python demo/tools/evaluate_demo.py --model demo/models/screenguard_base.onnx demo/models/screenguard_demo.onnx \
     --manifest data/demo/test_curated/manifest.jsonl data/demo/test_random/manifest.jsonl \
