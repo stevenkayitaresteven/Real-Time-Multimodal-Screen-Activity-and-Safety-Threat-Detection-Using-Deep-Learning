@@ -66,6 +66,7 @@ class TrainConfig:
     amp: bool = True
     out_dir: str = "runs/default"
     init_checkpoint: Optional[str] = None  # warm-start (fine-tuning) from an existing best.pt
+    freeze: List[str] = field(default_factory=list)  # submodules kept fixed while fine-tuning, e.g. ["text"]
     early_stop_patience: int = 4
     log_every: int = 50
 

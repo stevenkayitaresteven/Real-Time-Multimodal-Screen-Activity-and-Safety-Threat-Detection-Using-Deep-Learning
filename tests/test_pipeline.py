@@ -130,3 +130,22 @@ def test_async_ocr_never_uses_stale_text_and_refreshes(tiny_checkpoint):
     r2 = an.analyze(frames[2].image, now=2.0)
     assert not r2["analyzed"]  # nothing new: cached verdict reused
     an.async_ocr.close()
+
+
+def test_finetune_with_frozen_text_encoder(tmp_path, tiny_cfg, tiny_checkpoint):
+    import torch
+
+    from screenguard.training import load_checkpoint, train
+
+    generate_split(str(tmp_path / "train"), 32, seed=3, width=320, height=180, workers=1)
+    cfg = tiny_cfg
+    cfg.data.train_manifests = cfg.data.val_manifests = [str(tmp_path / "train" / "manifest.jsonl")]
+    cfg.train.epochs, cfg.train.batch_size, cfg.train.out_dir, cfg.train.log_every = 1, 16, str(tmp_path / "run"), 0
+    cfg.train.init_checkpoint, cfg.train.freeze = tiny_checkpoint, ["text"]
+    train(cfg, log=lambda *_: None)
+    before, _ = load_checkpoint(tiny_checkpoint)
+    after, _ = load_checkpoint(str(tmp_path / "run" / "best.pt"))
+    b, a = before.state_dict(), after.state_dict()
+    text_keys = [k for k in b if k.startswith("text.")]
+    assert text_keys and all(torch.equal(b[k], a[k]) for k in text_keys)  # frozen branch untouched
+    assert any(not torch.equal(b[k], a[k]) for k in b if k.startswith(("vision.", "heads.")))  # the rest adapted

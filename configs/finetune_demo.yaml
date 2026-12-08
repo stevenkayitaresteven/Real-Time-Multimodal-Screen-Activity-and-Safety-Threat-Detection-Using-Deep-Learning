@@ -28,6 +28,10 @@ model:
   modality_dropout: 0.15
 train:
   init_checkpoint: runs/ocr_finetune/best.pt
+  # The domain gap is visual (window layouts rendered by a browser); the text branch already reads OCR text well.
+  # Fine-tuning it on the comparatively narrow text of the random scenes made it latch onto spurious cues (a plain
+  # `git status` terminal read as a scam), so it stays fixed and only vision, fusion and heads adapt.
+  freeze: [text]
   epochs: 6
   batch_size: 64
   lr: 0.0005
