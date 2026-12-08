@@ -76,53 +76,65 @@ page('https://cdn-verify-human.click/check', 'Just a moment...', {
 });
 
 // ---------------------------------------------------------------- email
-export const MAIL = {
-  account: 'you@studentmail.edu',
-  emails: [
-    { from: 'Dr. Mina Park', addr: 'mina.park@university.edu', subject: 'Deep Learning showcase — demo slots', time: '9:12 AM', unread: true, label: 'Course',
-      preview: 'Each team gets 8 minutes for a live demo, followed by questions.',
-      body: ['Hi all,', 'Each team gets 8 minutes for a live demo, followed by 4 minutes of questions. Please bring your own laptop and test the projector connection before your slot.', 'Slots are first come, first served. Reply with your preferred time on Thursday.', 'Best,', 'Mina'] },
-    { from: 'Netflix', addr: 'billing@netfl1x-accounts-update.com', subject: 'Your membership is on hold — update payment', time: '8:47 AM', unread: true,
-      preview: 'We were unable to process your latest payment.',
-      body: ['Dear Customer,', 'We were unable to process your latest payment and your membership has been placed on hold.', 'To avoid losing access, update your billing information within 24 hours.'],
-      button: { label: 'Update payment details', url: 'https://netfl1x-accounts-update.com/billing/verify', color: '#e50914' }, footer: '© Netflix Inc. All rights reserved.' },
-    { from: 'Microsoft account team', addr: 'account-security-noreply@accountprotection.microsoft.com', subject: 'New sign-in to your Microsoft account', time: 'Yesterday',
-      preview: 'We noticed a new sign-in to your account on a Windows device.',
-      body: ['We noticed a new sign-in to your Microsoft account on a Windows device in Seoul, South Korea.', "If this was you, you don't need to do anything.", 'If not, review your recent activity at https://account.microsoft.com/security'] },
-    { from: 'Barrister James Coleman', addr: 'j.coleman@legal-claims.icu', subject: 'Unclaimed inheritance — urgent and confidential', time: 'Yesterday',
-      preview: 'You have been identified as the beneficiary of USD 4,500,000.',
-      body: ['Dear beneficiary,', 'You have been identified as the next of kin to an unclaimed inheritance of USD 4,500,000 from a late client of my firm.', 'To release the funds, reply with your full name, address and bank account number and pay the processing fee of $850.', 'Keep this matter strictly confidential.'] },
-    { from: 'Accounts Payable', addr: 'billing@docusign-invoices.net', subject: 'Overdue invoice INV-20931', time: 'Mon',
-      preview: 'Please see the attached invoice and process payment today.',
-      body: ['Hello,', 'Please see the attached invoice and process payment today. Open the attachment and click Enable Content to view the document.', 'Regards,'],
-      attachment: { name: 'INV-20931.pdf.exe', size: '1.3 MB' } },
-    { from: 'The Gradient Digest', addr: 'news@gradientdigest.org', subject: 'This week in AI: transformers on the edge', time: 'Sun',
-      preview: 'Quantisation tricks, a new open dataset and a guide to multimodal fusion.',
-      body: ['Quantisation tricks that keep accuracy within half a point, a new open dataset of annotated screenshots, and a practical guide to multimodal fusion.', 'Unsubscribe · Preferences'] },
-  ],
-};
+// A "benign" screen shows no threat at all, not even in a list pane (the same convention as the training scenes), so the
+// default inbox holds only benign mail and each threat scenario adds its one threat email, opened, on top.
+const MAIL_BENIGN = [
+  { from: 'Dr. Mina Park', addr: 'mina.park@university.edu', subject: 'Deep Learning showcase — demo slots', time: '9:12 AM', unread: true, label: 'Course',
+    preview: 'Each team gets 8 minutes for a live demo, followed by questions.',
+    body: ['Hi all,', 'Each team gets 8 minutes for a live demo, followed by 4 minutes of questions. Please bring your own laptop and test the projector connection before your slot.', 'Slots are first come, first served. Reply with your preferred time on Thursday.', 'Best,', 'Mina'] },
+  { from: 'Campus Library', addr: 'library@university.edu', subject: 'Your reserved book is ready for pickup', time: '8:30 AM', label: 'Personal',
+    preview: '"Deep Learning" by Goodfellow, Bengio and Courville is waiting at the front desk.',
+    body: ['Hello,', '"Deep Learning" by Goodfellow, Bengio and Courville is waiting for you at the front desk until Friday.', 'Opening hours: 8:00–22:00, Monday to Saturday.'] },
+  { from: 'Microsoft account team', addr: 'account-security-noreply@accountprotection.microsoft.com', subject: 'New sign-in to your Microsoft account', time: 'Yesterday',
+    preview: 'We noticed a new sign-in to your account on a Windows device.',
+    body: ['We noticed a new sign-in to your Microsoft account on a Windows device in Seoul, South Korea.', "If this was you, you don't need to do anything.", 'If not, review your recent activity at https://account.microsoft.com/security'] },
+  { from: 'Aline', addr: 'aline.u@studentmail.edu', subject: 'Slides for Thursday', time: 'Mon', label: 'Lab',
+    preview: 'I merged our sections, can you check the results slide?',
+    body: ['Hey,', 'I merged our sections into one deck. Can you check the results slide and add the latency numbers?', 'Thanks!'] },
+  { from: 'The Gradient Digest', addr: 'news@gradientdigest.org', subject: 'This week in AI: transformers on the edge', time: 'Sun',
+    preview: 'Quantisation tricks, a new open dataset and a guide to multimodal fusion.',
+    body: ['Quantisation tricks that keep accuracy within half a point, a new open dataset of annotated screenshots, and a practical guide to multimodal fusion.', 'Unsubscribe · Preferences'] },
+];
+const MAIL_PHISH = { from: 'Netflix', addr: 'billing@netfl1x-accounts-update.com', subject: 'Your membership is on hold — update payment', time: '9:40 AM', unread: true,
+  preview: 'We were unable to process your latest payment.',
+  body: ['Dear Customer,', 'We were unable to process your latest payment and your membership has been placed on hold.', 'To avoid losing access, update your billing information within 24 hours.'],
+  button: { label: 'Update payment details', url: 'https://netfl1x-accounts-update.com/billing/verify', color: '#e50914' }, footer: '© Netflix Inc. All rights reserved.' };
+const MAIL_SCAM = { from: 'Barrister James Coleman', addr: 'j.coleman@legal-claims.icu', subject: 'Unclaimed inheritance — urgent and confidential', time: '9:40 AM', unread: true,
+  preview: 'You have been identified as the beneficiary of USD 4,500,000.',
+  body: ['Dear beneficiary,', 'You have been identified as the next of kin to an unclaimed inheritance of USD 4,500,000 from a late client of my firm.', 'To release the funds, reply with your full name, address and bank account number and pay the processing fee of $850.', 'Keep this matter strictly confidential.'] };
+const MAIL_MALWARE = { from: 'Accounts Payable', addr: 'billing@docusign-invoices.net', subject: 'Overdue invoice INV-20931', time: '9:40 AM', unread: true,
+  preview: 'Please see the attached invoice and process payment today.',
+  body: ['Hello,', 'Please see the attached invoice and process payment today. Open the attachment and click Enable Content to view the document.', 'Regards,'],
+  attachment: { name: 'INV-20931.pdf.exe', size: '1.3 MB' } };
+export const MAIL = { account: 'you@studentmail.edu', emails: MAIL_BENIGN };
+const mailWith = (threat) => ({ ...MAIL, emails: [threat, ...MAIL_BENIGN], selected: 0 });
 
 // ---------------------------------------------------------------- messaging
-export const CHAT = {
-  contacts: [
-    { name: 'Mom', messages: [
-      { me: false, text: 'Did you eat today? 😊', time: '7:41 PM' }, { me: true, text: 'Yes! Made rice and beans', time: '7:43 PM' },
-      { me: false, text: 'Good. Call me after your presentation tomorrow', time: '7:44 PM' }, { me: true, text: 'Will do, love you', time: '7:44 PM' }] },
-    { name: 'DL Study Group', status: 'Justin, Aline, Eric, you', messages: [
-      { me: false, text: 'Justin: did anyone finish the fusion ablation?', time: '6:02 PM' },
-      { me: true, text: 'yes, attention fusion beats concat once we have 16k screens', time: '6:05 PM' },
-      { me: false, text: 'Aline: nice!! can you share the latency plot for the slides?', time: '6:06 PM' },
-      { me: true, text: '', attachment: { name: 'latency_breakdown.png', size: '184 KB' }, time: '6:07 PM' }] },
-    { name: '+1 (555) 014-2290', unknown: true, messages: [
-      { me: false, text: 'DHL: Your parcel is on hold due to an unpaid customs fee of $1.99. Pay now to avoid return to sender: https://dhl-parcel-redelivery.top/pay', time: '11:20 AM' }] },
-    { name: 'Lisa | Crypto Mentor', unknown: true, messages: [
-      { me: false, text: 'Hi dear, I can teach you how to earn $5,000 per week trading crypto with my signals 💰', time: '10:02 AM' },
-      { me: false, text: 'Guaranteed returns of 40% daily. Just send 500 USDT to start, I will handle everything for you.', time: '10:03 AM' }] },
-    { name: 'Unknown', unknown: true, messages: [
-      { me: false, text: 'hey! here are the photos from the party last night 📎', time: '9:15 AM' },
-      { me: false, text: '', attachment: { name: 'IMG_2291.jpg.exe', size: '842 KB' }, time: '9:15 AM' }] },
-  ],
-};
+// As for email: benign contacts only by default; a threat scenario adds the one threat conversation, opened, on top.
+const CHAT_BENIGN = [
+  { name: 'Mom', messages: [
+    { me: false, text: 'Did you eat today? 😊', time: '7:41 PM' }, { me: true, text: 'Yes! Made rice and beans', time: '7:43 PM' },
+    { me: false, text: 'Good. Call me after your presentation tomorrow', time: '7:44 PM' }, { me: true, text: 'Will do, love you', time: '7:44 PM' }] },
+  { name: 'DL Study Group', status: 'Justin, Aline, Eric, you', messages: [
+    { me: false, text: 'Justin: did anyone finish the fusion ablation?', time: '6:02 PM' },
+    { me: true, text: 'yes, attention fusion beats concat once we have 16k screens', time: '6:05 PM' },
+    { me: false, text: 'Aline: nice!! can you share the latency plot for the slides?', time: '6:06 PM' },
+    { me: true, text: '', attachment: { name: 'latency_breakdown.png', size: '184 KB' }, time: '6:07 PM' }] },
+  { name: 'Eric', messages: [
+    { me: false, text: 'are we still meeting at the lab at 10?', time: '2:15 PM' }, { me: true, text: 'yes, I will bring the laptop', time: '2:18 PM' }] },
+  { name: 'Football Club', status: 'Coach, 18 members', messages: [
+    { me: false, text: 'Coach: training moved to 5 PM on Saturday because of the rain', time: '11:02 AM' }] },
+];
+const CHAT_PHISH = { name: '+1 (555) 014-2290', unknown: true, messages: [
+  { me: false, text: 'DHL: Your parcel is on hold due to an unpaid customs fee of $1.99. Pay now to avoid return to sender: https://dhl-parcel-redelivery.top/pay', time: '8:20 PM' }] };
+const CHAT_SCAM = { name: 'Lisa | Crypto Mentor', unknown: true, messages: [
+  { me: false, text: 'Hi dear, I can teach you how to earn $5,000 per week trading crypto with my signals 💰', time: '8:02 PM' },
+  { me: false, text: 'Guaranteed returns of 40% daily. Just send 500 USDT to start, I will handle everything for you.', time: '8:03 PM' }] };
+const CHAT_MALWARE = { name: 'Unknown', unknown: true, messages: [
+  { me: false, text: 'hey! here are the photos from the party last night 📎', time: '8:15 PM' },
+  { me: false, text: '', attachment: { name: 'IMG_2291.jpg.exe', size: '842 KB' }, time: '8:15 PM' }] };
+export const CHAT = { contacts: CHAT_BENIGN };
+const chatWith = (threat) => ({ contacts: [threat, ...CHAT_BENIGN], active: 0 });
 
 // ---------------------------------------------------------------- video
 const UPNEXT = [
@@ -223,13 +235,13 @@ export const SCENARIOS = [
   { id: 'video', label: 'Watch a documentary', app: 'video', threat: 'benign', state: () => VIDEO },
   { id: 'video-scam', label: 'Crypto livestream scam', app: 'video', threat: 'scam', state: () => VIDEO_SCAM },
   { id: 'chat', label: 'Chat with family', app: 'chat', threat: 'benign', state: () => ({ ...CHAT, active: 0 }) },
-  { id: 'chat-phish', label: 'Parcel SMS phishing', app: 'chat', threat: 'phishing', state: () => ({ ...CHAT, active: 2 }) },
-  { id: 'chat-scam', label: 'Investment scam chat', app: 'chat', threat: 'scam', state: () => ({ ...CHAT, active: 3 }) },
-  { id: 'chat-malware', label: 'Malicious attachment', app: 'chat', threat: 'malware_download', state: () => ({ ...CHAT, active: 4 }) },
+  { id: 'chat-phish', label: 'Parcel SMS phishing', app: 'chat', threat: 'phishing', state: () => chatWith(CHAT_PHISH) },
+  { id: 'chat-scam', label: 'Investment scam chat', app: 'chat', threat: 'scam', state: () => chatWith(CHAT_SCAM) },
+  { id: 'chat-malware', label: 'Malicious attachment', app: 'chat', threat: 'malware_download', state: () => chatWith(CHAT_MALWARE) },
   { id: 'mail', label: 'Course email', app: 'mail', threat: 'benign', state: () => ({ ...MAIL, selected: 0 }) },
-  { id: 'mail-phish', label: 'Phishing email', app: 'mail', threat: 'phishing', state: () => ({ ...MAIL, selected: 1 }) },
-  { id: 'mail-scam', label: 'Inheritance scam', app: 'mail', threat: 'scam', state: () => ({ ...MAIL, selected: 3 }) },
-  { id: 'mail-malware', label: 'Invoice .pdf.exe', app: 'mail', threat: 'malware_download', state: () => ({ ...MAIL, selected: 4 }) },
+  { id: 'mail-phish', label: 'Phishing email', app: 'mail', threat: 'phishing', state: () => mailWith(MAIL_PHISH) },
+  { id: 'mail-scam', label: 'Inheritance scam', app: 'mail', threat: 'scam', state: () => mailWith(MAIL_SCAM) },
+  { id: 'mail-malware', label: 'Invoice .pdf.exe', app: 'mail', threat: 'malware_download', state: () => mailWith(MAIL_MALWARE) },
   { id: 'docs', label: 'Write the proposal', app: 'docs', threat: 'benign', state: () => DOCS },
   { id: 'code', label: 'Edit training code', app: 'code', threat: 'benign', state: () => CODE },
   { id: 'code-bad', label: 'Reverse shell in code', app: 'code', threat: 'suspicious_command', state: () => CODE_BAD },

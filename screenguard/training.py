@@ -177,8 +177,16 @@ def train(cfg: Config, log=print) -> Dict:
     log(f"[model] vision={cfg.model.vision} fusion={cfg.model.fusion} modalities={cfg.model.modalities} "
         f"params={n_params / 1e6:.2f}M device={device}")
 
+    frozen = [model.get_submodule(name) for name in tc.freeze]
+    for m in frozen:
+        m.requires_grad_(False)
+    if frozen:
+        log(f"[freeze] {', '.join(tc.freeze)}: {sum(p.numel() for m in frozen for p in m.parameters()) / 1e6:.2f}M params fixed")
+
     decay, no_decay = [], []
     for n, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
         (no_decay if p.ndim <= 1 or n.endswith(("pos", "task_tokens", "type_embed")) else decay).append(p)
     opt = torch.optim.AdamW([{"params": decay, "weight_decay": tc.weight_decay},
                              {"params": no_decay, "weight_decay": 0.0},
@@ -201,6 +209,8 @@ def train(cfg: Config, log=print) -> Dict:
     step = 0
     for epoch in range(1, tc.epochs + 1):
         model.train()
+        for m in frozen:  # frozen modules behave exactly as at inference (no dropout)
+            m.eval()
         te = time.time()
         running: Dict[str, float] = {}
         n_batches = 0
