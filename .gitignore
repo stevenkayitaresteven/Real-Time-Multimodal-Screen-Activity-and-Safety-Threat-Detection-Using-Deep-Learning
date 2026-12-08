@@ -5,9 +5,10 @@ __pycache__/
 .venv/
 venv/
 # datasets, runs and exports are reproducible and/or large
-data/
-runs/
-exports/
+# (anchored to the repository root: an unanchored "data/" would also hide the screenguard/data package)
+/data/
+/runs/
+/exports/
 *.log
 !docs/results/
 # project report: generated documents and personal details stay local
