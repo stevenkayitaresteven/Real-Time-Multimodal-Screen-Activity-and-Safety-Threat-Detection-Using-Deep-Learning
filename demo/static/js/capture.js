@@ -96,10 +96,12 @@ export class Capture {
 
   async _grabDom() {
     if (!this.lib) this.lib = await import('../vendor/modern-screenshot.mjs');
-    const r = this.target.getBoundingClientRect();
-    const scale = Math.min(window.devicePixelRatio || 1, this.maxWidth / r.width);
+    // Layout size, not the on-screen box: the desktop may be scaled down on the page (see pipeline.js), and the
+    // snapshot must look the same either way.
+    const width = this.target.offsetWidth, height = this.target.offsetHeight;
+    const scale = Math.min(window.devicePixelRatio || 1, this.maxWidth / width);
     const canvas = await this.lib.domToCanvas(this.target, {
-      scale, backgroundColor: '#000', timeout: 4000,
+      width, height, scale, backgroundColor: '#000', timeout: 4000,
       filter: (n) => !(n.classList && n.classList.contains('sg-no-capture')),
     });
     return this._encode(canvas, 0, 0, canvas.width, canvas.height);

@@ -96,6 +96,7 @@ class Guard {
     this._welcome();
     this._connect();
     setInterval(() => this._tick(), 1000);
+    import('./pipeline.js').then((m) => { this.how = m.attachHow(this); }).catch((err) => console.error('"How it works" failed to start', err));
   }
 
   on(e, cb) { (this.listeners[e] ||= []).push(cb); return () => { this.listeners[e] = this.listeners[e].filter((f) => f !== cb); }; }
@@ -335,6 +336,7 @@ class Guard {
     else if (m.type === 'attribution') this._renderAttribution(m);
     else if (m.type === 'mode') { this.decision = m.decision; this._decisionUI(); }
     else if (m.type === 'explain') this._showExplain(m);
+    else if (m.type === 'inside') this.emit('inside', m);
     else if (m.type === 'error') { console.warn('[screenguard]', m.message); this.inflight = null; }
   }
 
@@ -398,7 +400,7 @@ class Guard {
             const app = this.os.focused();
             const msg = { type: 'frame', id, ts: Date.now(), image, focused_app: APP_ACT[app] || null };
             if (this.textSource === 'dom') { msg.text_source = 'dom'; msg.dom_text = this.api.visibleText(); }
-            if (this._send(msg)) this.inflight = { id, t: performance.now() };
+            if (this._send(msg)) { this.inflight = { id, t: performance.now() }; this.emit('frame', { id, image }); }
           }
         } catch (err) { console.warn('[screenguard] capture failed', err); }
       }
