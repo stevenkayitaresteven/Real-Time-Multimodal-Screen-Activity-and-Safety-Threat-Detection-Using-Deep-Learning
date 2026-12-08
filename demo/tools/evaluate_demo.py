@@ -10,7 +10,8 @@ Reported per model and test set:
 * activity accuracy and macro-F1 (network);
 * threat accuracy and macro-F1 for the network alone and for the deployed decision (network + rules + URL analysis);
 * benign false-alarm rate and threat detection rate (any non-benign label counts as detected);
-* for the curated set, results per hand-written scenario.
+* for the curated set, results per hand-written scenario;
+* for typed-message sets (``render_dataset.py --messages``), threat metrics per message set and app.
 """
 from __future__ import annotations
 
@@ -53,20 +54,33 @@ def evaluate(model_path: str, manifest: str, threads: int = 2) -> dict:
             res = an.analyze(im.convert("RGB"), text=r.get("ocr_text") or r.get("text") or "")
         mp = res["threat"]["model_probs"]
         rows.append({"activity": r["activity"], "threat": r["threat"], "scenario": r.get("scenario"), "capture": r.get("capture"),
+                     "message_set": r.get("message_set"), "app": r.get("app"),
                      "pred_activity": res["activity"]["label"], "pred_threat": res["threat"]["label"],
                      "pred_threat_model": max(mp, key=mp.get)})
     acts, thrs = TASKS["activity"], TASKS["threat"]
+
+    def threat_metrics(rs, key):
+        y, p = [x["threat"] for x in rs], [x[key] for x in rs]
+        ben = [b for a, b in zip(y, p) if a == "benign"]
+        bad = [b for a, b in zip(y, p) if a != "benign"]
+        return {"acc": float(np.mean([a == b for a, b in zip(y, p)])), "macro_f1": macro_f1(y, p, thrs),
+                "false_alarm_rate": float(np.mean([b != "benign" for b in ben])) if ben else None,
+                "detection_rate": float(np.mean([b != "benign" for b in bad])) if bad else None,
+                "n_benign": len(ben), "n_threat": len(bad)}
+
     y_a, p_a = [x["activity"] for x in rows], [x["pred_activity"] for x in rows]
     y_t = [x["threat"] for x in rows]
     out = {"model": Path(model_path).name, "manifest": manifest, "n": len(rows),
            "activity_acc": float(np.mean([a == b for a, b in zip(y_a, p_a)])), "activity_macro_f1": macro_f1(y_a, p_a, acts)}
     for key, name in (("pred_threat_model", "network"), ("pred_threat", "deployed")):
-        p_t = [x[key] for x in rows]
-        ben = [b for a, b in zip(y_t, p_t) if a == "benign"]
-        bad = [b for a, b in zip(y_t, p_t) if a != "benign"]
-        out[f"threat_{name}"] = {"acc": float(np.mean([a == b for a, b in zip(y_t, p_t)])), "macro_f1": macro_f1(y_t, p_t, thrs),
-                                 "false_alarm_rate": float(np.mean([b != "benign" for b in ben])) if ben else None,
-                                 "detection_rate": float(np.mean([b != "benign" for b in bad])) if bad else None}
+        out[f"threat_{name}"] = threat_metrics(rows, key)
+    if any(x["message_set"] for x in rows):
+        groups = defaultdict(list)
+        for x in rows:
+            groups[f"{x['message_set']}/{x['app']}"].append(x)
+            groups[f"{x['message_set']}/all"].append(x)
+        out["per_message_group"] = {g: {"n": len(xs), "network": threat_metrics(xs, "pred_threat_model"),
+                                        "deployed": threat_metrics(xs, "pred_threat")} for g, xs in sorted(groups.items())}
     conf = defaultdict(Counter)
     for x in rows:
         conf[x["activity"]][x["pred_activity"]] += 1
@@ -97,7 +111,15 @@ def markdown(results) -> str:
         lines.append(f"| `{r['model']}` | {Path(r['manifest']).parent.name} | {r['n']} | {pc(r['activity_acc'])} | {pc(tn['acc'])} | {pc(td['acc'])} | "
                      f"{pc(td['macro_f1'])} | {pc(td['false_alarm_rate'])} | {pc(td['detection_rate'])} |")
     for r in results:
-        if "per_scenario" in r:
+        if "per_message_group" in r:
+            lines += ["", f"Typed messages, `{r['model']}` (network alone / deployed network + rules):", "",
+                      "| Set / app | n | Threat acc. | Threats detected | False alarms on benign |", "|---|--:|--:|--:|--:|"]
+            for g, v in r["per_message_group"].items():
+                n, d = v["network"], v["deployed"]
+                lines.append(f"| {g} | {v['n']} | {pc(n['acc'])} / {pc(d['acc'])} | {pc(n['detection_rate'])} / {pc(d['detection_rate'])} | "
+                             f"{pc(n['false_alarm_rate'])} / {pc(d['false_alarm_rate'])} |")
+    for r in results:
+        if "per_scenario" in r and "per_message_group" not in r:
             lines += ["", f"Per scenario, `{r['model']}` on {Path(r['manifest']).parent.name} (activity / threat accuracy over {r['n'] // max(1, len(r['per_scenario']))} layouts each):", "",
                       "| Scenario | Expected | Activity | Threat | Most frequent prediction |", "|---|---|--:|--:|---|"]
             for s, v in r["per_scenario"].items():

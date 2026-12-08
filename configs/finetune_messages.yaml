@@ -1,0 +1,55 @@
+# Second adaptation step for the two-person lab: messages typed by one person to another in Chatter and Mailbox.
+# Starts from the desktop-adapted model (configs/finetune_demo.yaml) and adds Chromium renders of lab scenes whose
+# messages come from screenguard.data.message_corpus (demo/tools/render_dataset.py --lab-frac). The earlier random
+# scenes and the synthetic data stay in the mix so the other activities and threats are not forgotten.
+#
+# The text encoder is trained this time, at half the learning rate. The previous step froze it because the narrow
+# text of the random scenes taught it spurious cues; the message corpus counters that with benign messages that carry
+# links, files, commands, money and talk about passwords, so a surface cue alone does not decide the label.
+#
+# Real messages: a second set of lab renders (train_lab_real / val_lab_real) takes half of its benign messages and a
+# third of its scams from the SMS Spam Collection (UCI, CC BY 4.0; train and validation splits only, see
+# screenguard.data.message_corpus) and has a benign share of 55%. With template messages alone the network learned the
+# generator's benign phrasings and flagged ordinary messages it had never seen.
+#
+# Held out: the curated scenarios (test_curated), random layouts (test_random) and the typed messages of
+# demo/tools/heldout_messages.json (test_messages: set A informed the corpus, set B was never consulted), and the test split of the SMS
+# collection (test_sms).
+data:
+  train_manifests: [data/demo/train_lab/manifest.jsonl, data/demo/train_lab_real/manifest.jsonl,
+                    data/demo/train/manifest.jsonl, data/synth/train_hires/ft_train.jsonl,
+                    data/synth/train/manifest_4k.jsonl]
+  val_manifests: [data/demo/val_lab/manifest.jsonl, data/demo/val_lab_real/manifest.jsonl, data/demo/val/manifest.jsonl, data/synth/train_hires/ft_val.jsonl]
+  test_manifests: [data/demo/test_sms/manifest.jsonl]
+  img_size: [144, 256]
+  max_text_len: 1024
+  text_field: ocr_text
+  ocr_noise_p: 0.03
+  preload: true
+  augment: true
+model:
+  vision: tiny_cnn
+  dim: 128
+  text_depth: 2
+  text_heads: 4
+  text_downsample: 8
+  text_stem: ngram
+  fusion: attention
+  fusion_depth: 2
+  fusion_heads: 4
+  modalities: [image, text]
+  dropout: 0.1
+  modality_dropout: 0.15
+train:
+  init_checkpoint: runs/demo_finetune/best.pt
+  lr_mult: {text: 0.5}
+  epochs: 8
+  batch_size: 64
+  lr: 0.0003
+  warmup_frac: 0.1
+  weight_decay: 0.05
+  label_smoothing: 0.05
+  task_weighting: uncertainty
+  out_dir: runs/messages_finetune
+  early_stop_patience: 3
+  log_every: 0

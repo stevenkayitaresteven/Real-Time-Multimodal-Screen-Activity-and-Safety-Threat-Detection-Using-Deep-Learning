@@ -1,11 +1,14 @@
-"""Random desktop scenes for the Aurora virtual desktop, built from :mod:`screenguard.data.text_corpus`.
+"""Random desktop scenes for the Aurora virtual desktop, built from :mod:`screenguard.data.text_corpus` and
+:mod:`screenguard.data.message_corpus`.
 
 A scene is a JSON spec for ``window.SG.scene(spec)`` in ``demo/static``. Labels follow the window manager: the
 activity is the focused app, and the threat is what the focused window shows. Background windows are always
 benign, so a label never depends on a half-hidden window.
 
 None of the curated demo content (``demo/static/js/content.js``) is used here: those hand-written screens are the
-held-out test set for the adapted model.
+held-out test set for the adapted model. :func:`lab_scene` builds the two-person lab view (a signed-in user reading a
+message typed by another person in Chatter or Mailbox) from the message corpus; the typed messages in
+``demo/tools/heldout_messages.json`` are never used here.
 """
 from __future__ import annotations
 
@@ -17,6 +20,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from screenguard.data import message_corpus as mc  # noqa: E402
 from screenguard.data import text_corpus as tc  # noqa: E402
 from screenguard.taxonomy import THREAT_COMPATIBILITY  # noqa: E402
 
@@ -436,7 +440,7 @@ def _geom(rng: R, focus: bool) -> Dict[str, float]:
     return {"x": round(rng.uniform(0, 1 - w), 3), "y": round(rng.uniform(0, 1 - h), 3), "w": round(w, 3), "h": round(h, 3)}
 
 
-def random_scene(rng: R, activity: Optional[str] = None, threat: Optional[str] = None) -> Tuple[Dict, Dict]:
+def random_scene(rng: R, activity: Optional[str] = None, threat: Optional[str] = None, user_p: float = 0.0) -> Tuple[Dict, Dict]:
     if threat is None:
         activity, threat = sample_label(rng, activity)
     app = APP_OF[activity]
@@ -445,7 +449,95 @@ def random_scene(rng: R, activity: Optional[str] = None, threat: Optional[str] =
     apps = [{"id": a, "state": BUILDERS[a](rng, "benign"), "geom": _geom(rng, False)} for a in bg]
     apps.append({"id": app, "state": BUILDERS[app](rng, threat), "geom": _geom(rng, True), "max": rng.random() < 0.25})
     spec = {"wallpaper": pick(rng, WALLPAPERS), "clock": clock(rng), "apps": apps, "focus": app, "videoT": rng.uniform(0, 600)}
+    if rng.random() < user_p:
+        spec["user"] = lab_person(rng)
     return spec, {"activity": activity, "threat": threat, "app": app, "background": bg}
+
+
+# --------------------------------------------------------------------------- #
+# Two-person lab scenes
+# --------------------------------------------------------------------------- #
+LAB_PEOPLE = ["Alex Morgan", "Sam Lee", "Jordan Rivera", "Taylor Kim", "Riley Chen", "Casey Brooks", "Noah Habimana", "Amara Okoye"]
+# Messaging and email carry every threat type in the lab: people paste commands into chats and emails too.
+LAB_PRIOR = {"benign": 0.42, "phishing": 0.16, "scam": 0.15, "malware_download": 0.14, "suspicious_command": 0.13}
+
+
+def lab_person(rng: R, name: Optional[str] = None) -> Dict[str, str]:
+    """A signed-in lab user: the demo's handle scheme (first.last@aurora.mail) with lab and random names."""
+    name = name or (pick(rng, LAB_PEOPLE) if rng.random() < 0.5 else tc.name(rng))
+    return {"name": name, "email": ".".join(name.lower().split()) + "@aurora.mail"}
+
+
+def _external_sender(rng: R, threat: str) -> Dict[str, str]:
+    if threat == "benign":
+        name, addr = pick(rng, [("GitHub", "noreply@github.com"), ("Campus Library", "library@campus.edu"), ("Course Office", "courses@campus.edu"),
+                                ("Google", "no-reply@accounts.google.com"), ("Dr. " + tc.name(rng), "lecturer@campus.edu"), (tc.name(rng), "friend@inbox.com")])
+    else:
+        name = pick(rng, ["IT Helpdesk", "Account Security", "Support Team", "HR Department", tc.name(rng), "Customer Service", "Payroll"])
+        addr = f"{pick(rng, ['support', 'security', 'no-reply', 'admin', 'hr', 'info', tc.rand_token(rng, 6, string.ascii_lowercase)])}@{mc.phish_link(rng).split('://')[-1].split('/')[0]}"
+    return {"name": name, "email": addr}
+
+
+def lab_chat_state(rng: R, threat: str, sender: Dict[str, str], msg: Dict) -> Dict:
+    t = hhmm(rng)
+    history = []
+    for _ in range(rng.choice([0, 0, 1, 1, 2, 3])):
+        history.append({"me": rng.random() < 0.5, "text": mc.message(rng, "benign", "chat")["text"] if rng.random() < 0.6 else mc.small_talk(rng), "time": t})
+    if threat != "benign" and rng.random() < 0.35:
+        history.append({"me": False, "text": mc.small_talk(rng), "time": t})
+    msgs = history
+    if msg["text"]:
+        msgs.append({"me": False, "text": msg["text"], "time": t})
+    if msg["attachment"]:
+        msgs.append({"me": False, "text": "", "attachment": {"name": msg["attachment"], "size": tc.file_size(rng)}, "time": t})
+    if rng.random() < 0.15:  # the receiver has already answered
+        msgs.append({"me": True, "text": pick(rng, ["what is this?", "ok", "is this real?", "thanks", "who is this?", "?", "will check later"]), "time": t})
+    contact = {"name": sender["name"], "email": sender["email"], "online": rng.random() < 0.85, "messages": msgs}
+    others = chat_state(rng, "benign")["contacts"]
+    return {"contacts": [contact] + others[: rng.randint(2, 6)], "active": 0}
+
+
+def lab_mail_state(rng: R, me: Dict[str, str], sender: Dict[str, str], msg: Dict) -> Dict:
+    base = mail_state(rng, "benign")
+    email = {"live": True, "from": sender["name"], "addr": sender["email"], "to": me["email"], "subject": msg["subject"], "time": hhmm(rng),
+             "unread": False, "body": msg["text"].split("\n")}
+    if msg["attachment"]:
+        email["attachment"] = {"name": msg["attachment"], "size": tc.file_size(rng)}
+    return {"account": me["email"], "emails": [email] + base["emails"], "selected": 0}
+
+
+def lab_prior(benign: Optional[float] = None) -> Dict[str, float]:
+    """LAB_PRIOR, or LAB_PRIOR with the benign share set to ``benign`` and the threats rescaled to fill the rest."""
+    if benign is None:
+        return dict(LAB_PRIOR)
+    rest = sum(v for k, v in LAB_PRIOR.items() if k != "benign")
+    return {k: benign if k == "benign" else v * (1 - benign) / rest for k, v in LAB_PRIOR.items()}
+
+
+def lab_scene(rng: R, app: Optional[str] = None, threat: Optional[str] = None, prior: Optional[Dict[str, float]] = None) -> Tuple[Dict, Dict]:
+    """The receiver's screen in the two-person lab: someone's typed message open in Chatter or Mailbox."""
+    app = app or pick(rng, ["chat", "mail"])
+    prior = prior or LAB_PRIOR
+    threat = threat or rng.choices(list(prior), weights=list(prior.values()))[0]
+    me = lab_person(rng)
+    sender = lab_person(rng) if rng.random() < 0.8 or app == "chat" else _external_sender(rng, threat)
+    while sender["name"] == me["name"]:
+        sender = lab_person(rng)
+    msg = mc.message(rng, threat, app)
+    state = lab_chat_state(rng, threat, sender, msg) if app == "chat" else lab_mail_state(rng, me, sender, msg)
+    bg = rng.sample([a for a in BUILDERS if a not in ("chat", "mail")], rng.choice([0, 0, 1, 1, 2]))
+    apps = [{"id": a, "state": BUILDERS[a](rng, "benign"), "geom": _geom(rng, False)} for a in bg]
+    # a message being read is in a large window: in narrow ones the reading pane cuts off file names and links
+    w, h = rng.uniform(0.68, 0.97), rng.uniform(0.74, 0.98)
+    geom = {"x": round(rng.uniform(0, 1 - w), 3), "y": round(rng.uniform(0, 1 - h), 3), "w": round(w, 3), "h": round(h, 3)}
+    apps.append({"id": app, "state": state, "geom": geom, "max": rng.random() < 0.25})
+    spec = {"wallpaper": pick(rng, WALLPAPERS), "clock": clock(rng), "apps": apps, "focus": app, "videoT": rng.uniform(0, 600), "user": me}
+    notify = rng.random() < 0.3
+    if notify:
+        title = sender["name"] if app == "chat" else f"{sender['name']}: {msg['subject']}"
+        spec["notify"] = [{"app": app, "title": title, "text": msg["text"].replace("\n", " ") or f"📎 {msg['attachment']}"}]
+    return spec, {"activity": ACTIVITY_OF[app], "threat": threat, "app": app, "background": bg,
+                  "message": msg["text"], "attachment": msg["attachment"], "notify": notify}
 
 
 if __name__ == "__main__":  # quick look at one scene
