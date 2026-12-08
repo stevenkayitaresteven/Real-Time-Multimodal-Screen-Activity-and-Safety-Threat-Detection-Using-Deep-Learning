@@ -103,8 +103,9 @@ python demo/tools/render_dataset.py --out data/demo/test_random  --n 600 --seed 
 python demo/tools/render_dataset.py --out data/demo/test_curated --curated 8 --seed 3
 screenguard train --config configs/finetune_demo.yaml
 screenguard export --checkpoint runs/demo_finetune/best.pt --out demo/models/screenguard_demo.onnx --no-quantize
-python demo/tools/evaluate_demo.py --model exports/screenguard_ocrft.onnx demo/models/screenguard_demo.onnx \
-    --manifest data/demo/test_curated/manifest.jsonl data/demo/test_random/manifest.jsonl
+python demo/tools/evaluate_demo.py --model demo/models/screenguard_base.onnx demo/models/screenguard_demo.onnx \
+    --manifest data/demo/test_curated/manifest.jsonl data/demo/test_random/manifest.jsonl \
+    --out demo/models/eval.json --markdown demo/models/eval.md
 ```
 
 The training scenes are random. Each is a window layout with 0–3 background windows, a random screen size, wallpaper and capture path, and content drawn from `screenguard/data/text_corpus.py` (`demo/tools/scenes.py`). The hand-written scenarios in `demo/static/js/content.js` are never trained on. They are rendered in random layouts as the held-out test set.
