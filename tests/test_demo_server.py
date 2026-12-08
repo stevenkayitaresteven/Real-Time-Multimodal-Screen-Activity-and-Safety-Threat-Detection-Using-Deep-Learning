@@ -84,6 +84,37 @@ def test_websocket_protocol(client):
         assert ex["type"] == "explain" and ("overlay" in ex or "error" in ex)
 
 
+def test_trace_and_inside_the_network(client):
+    """Every result says what each pipeline stage did; "inside" returns the fusion attention of each task token."""
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["type"] == "hello"
+        text = "Your account is suspended. Verify at https://paypa1-secure-login.xyz/verify"
+        ws.send_json({"type": "frame", "id": 1, "ts": 0, "image": data_url(), "text_source": "dom", "dom_text": text})
+        r = receive(ws, "result")
+        tr = r["trace"]
+        assert len(tr["change"]["hash"]) == 64 and tr["change"]["ref"] is None and tr["change"]["bits_on"] == 8
+        assert set(tr["net"]) == {"activity", "threat"} and abs(sum(tr["net"]["threat"].values()) - 1) < 1e-3
+        assert set(tr["fused"]) == set(r["threat"]["probs"])
+        assert tr["alert"]["on"] > tr["alert"]["off"] and tr["alert"]["risk"] == r["threat"]["risk"]
+        ws.send_json({"type": "inside", "on": True})
+        m = receive(ws, "inside")
+        rows, cols = m["grid"]
+        assert rows * cols > 0 and "".join(m["pieces"]) == text and m["has_text"]
+        for t in ("activity", "nsfw", "threat"):
+            a = m["tasks"][t]
+            assert len(a["visual"]) == rows * cols and len(a["text"]) == len(m["pieces"])
+            assert max(a["visual"]) == 1.0 and 0 <= a["share_text"] <= 1
+        # the attention read-out re-runs the same weights: its threat distribution is the network's
+        assert m["tasks"]["threat"]["probs"] == pytest.approx(r["trace"]["net"]["threat"], abs=2e-3)
+        ws.send_json({"type": "frame", "id": 2, "ts": 0, "image": data_url(), "text_source": "dom", "dom_text": text})
+        r2 = receive(ws, "result")
+        assert not r2["analyzed"] and r2["trace"]["change"]["ref"] == tr["change"]["hash"]
+        ws.send_json({"type": "frame", "id": 3, "ts": 0, "image": data_url("#223355", "new screen"), "text_source": "dom", "dom_text": "hello"})
+        assert receive(ws, "result")["analyzed"]
+        assert receive(ws, "inside")["pieces"] == ["hello"]  # sent after every analysed frame while the view is open
+        ws.send_json({"type": "inside", "on": False})
+
+
 def test_decision_mode_switch(client):
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["type"] == "hello"
