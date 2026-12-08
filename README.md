@@ -49,6 +49,12 @@ Use the apps, load one of the 27 hand-written situations (benign, phishing, scam
 ones), or take the 2-minute guided tour. The panel shows the predicted activity, the threat with its evidence, the
 NSFW verdict, alerts, Grad-CAM heat maps and per-stage latency for every frame.
 
+Two people can chat and email each other between two desktops, each watched by its own ScreenGuard, which reads the
+messages from the screen. A *How it works* strip under the desktop shows each pipeline step on the live frame: the
+picture, the change test, OCR, the network, the rules and the alarm, with their real timings. *Inside the AI* opens
+the network itself: the 40 picture tiles and the text pieces each question attended to, and how it weighed words
+against pixels.
+
 ```bash
 pip install -e ".[demo]" && python demo/server.py --open
 ```
@@ -56,9 +62,9 @@ pip install -e ".[demo]" && python demo/server.py --open
 [Watch the 2-minute walkthrough](docs/demo/screenguard-live-lab.mp4): the guided tour runs live, and the panel shows
 what the model returned for each frame.
 
-The demo model was adapted to this desktop. On screens it was not trained on, activity accuracy rose from 71–75%
-to 92–97% and threat accuracy from 87–95% to 91–95%; [demo/README.md](demo/README.md#how-well-it-works) has the
-results and where it still fails. NSFW verdicts come from an optional pretrained expert (NudeNet), because the
+The demo model was adapted to this desktop, then fine-tuned on messages between people. On held-out typed messages
+it detects 80% of threats (69% before the message step), but it also flags about a third of benign ones;
+[demo/README.md](demo/README.md#how-well-it-works) has the results, how the model was chosen and where it fails. NSFW verdicts come from an optional pretrained expert (NudeNet), because the
 network's own NSFW head has no licensed training data.
 
 ## Highlights
@@ -137,7 +143,7 @@ screenguard/
   explain/gradcam.py       Grad-CAM + text saliency
   training.py evaluate.py calibration.py metrics.py export.py benchmark.py privacy.py cli.py
   nsfw_expert.py           optional pretrained NSFW expert (NudeNet, frame + tiles) for the nsfw task
-demo/                      ScreenGuard Live Lab: virtual desktop + live panel (FastAPI + WebSocket), adapted model
+demo/                      ScreenGuard Live Lab: virtual desktop + live panel (FastAPI + WebSocket), demo models
 configs/default.yaml       main experiment configuration
 scripts/                   reproduce.sh, run_ablations.py, evaluate_main.py, make_figures.py
 docs/                      ARCHITECTURE, DATASETS, ETHICS, EXPERIMENTS (+ results/)

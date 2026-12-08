@@ -55,7 +55,7 @@ Typed messages, `screenguard_base.onnx` (network alone / deployed network + rule
 | B/chat | 120 | 46.7 / 47.5 | 89.7 / 89.7 | 55.8 / 55.8 |
 | B/mail | 120 | 53.3 / 56.7 | 47.1 / 52.9 | 21.2 / 21.2 |
 
-Typed messages, `screenguard_base.onnx` (network alone / deployed network + rules):
+Real SMS messages, `screenguard_base.onnx` (network alone / deployed network + rules):
 
 | Set / app | n | Threat acc. | Threats detected | False alarms on benign |
 |---|--:|--:|--:|--:|
@@ -74,7 +74,7 @@ Typed messages, `screenguard_desktop.onnx` (network alone / deployed network + r
 | B/chat | 120 | 48.3 / 50.8 | 80.9 / 83.8 | 44.2 / 44.2 |
 | B/mail | 120 | 50.8 / 55.0 | 48.5 / 54.4 | 21.2 / 21.2 |
 
-Typed messages, `screenguard_desktop.onnx` (network alone / deployed network + rules):
+Real SMS messages, `screenguard_desktop.onnx` (network alone / deployed network + rules):
 
 | Set / app | n | Threat acc. | Threats detected | False alarms on benign |
 |---|--:|--:|--:|--:|
@@ -93,7 +93,7 @@ Typed messages, `screenguard_demo.onnx` (network alone / deployed network + rule
 | B/chat | 120 | 69.2 / 70.0 | 86.8 / 86.8 | 34.6 / 34.6 |
 | B/mail | 120 | 60.8 / 62.5 | 70.6 / 73.5 | 32.7 / 32.7 |
 
-Typed messages, `screenguard_demo.onnx` (network alone / deployed network + rules):
+Real SMS messages, `screenguard_demo.onnx` (network alone / deployed network + rules):
 
 | Set / app | n | Threat acc. | Threats detected | False alarms on benign |
 |---|--:|--:|--:|--:|

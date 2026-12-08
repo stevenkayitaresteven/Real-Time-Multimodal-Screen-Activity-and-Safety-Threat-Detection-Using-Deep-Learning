@@ -112,7 +112,8 @@ def markdown(results) -> str:
                      f"{pc(td['macro_f1'])} | {pc(td['false_alarm_rate'])} | {pc(td['detection_rate'])} |")
     for r in results:
         if "per_message_group" in r:
-            lines += ["", f"Typed messages, `{r['model']}` (network alone / deployed network + rules):", "",
+            kind = "Real SMS messages" if all(g.startswith("SMS") for g in r["per_message_group"]) else "Typed messages"
+            lines += ["", f"{kind}, `{r['model']}` (network alone / deployed network + rules):", "",
                       "| Set / app | n | Threat acc. | Threats detected | False alarms on benign |", "|---|--:|--:|--:|--:|"]
             for g, v in r["per_message_group"].items():
                 n, d = v["network"], v["deployed"]
