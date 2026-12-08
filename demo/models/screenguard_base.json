@@ -1,0 +1,50 @@
+{
+  "tasks": {
+    "activity": [
+      "web_browsing",
+      "video_streaming",
+      "messaging",
+      "email",
+      "document_editing",
+      "code_editor",
+      "terminal",
+      "social_media",
+      "file_download"
+    ],
+    "nsfw": [
+      "safe",
+      "suggestive",
+      "explicit"
+    ],
+    "threat": [
+      "benign",
+      "phishing",
+      "scam",
+      "malware_download",
+      "suspicious_command"
+    ]
+  },
+  "tasks_trained": [
+    "activity",
+    "threat"
+  ],
+  "temperatures": {
+    "activity": 0.580629543220526,
+    "threat": 0.5696053797585048
+  },
+  "img_size": [
+    144,
+    256
+  ],
+  "max_text_len": 1024,
+  "modalities": [
+    "image",
+    "text"
+  ],
+  "vision": "tiny_cnn",
+  "fusion": "attention",
+  "inputs": {
+    "image": "float32 [B,3,H,W], RGB, letterboxed, ImageNet-normalised",
+    "text_ids": "int64 [B,L], byte tokens: 0=PAD 1=CLS 2=newline, byte+4"
+  }
+}

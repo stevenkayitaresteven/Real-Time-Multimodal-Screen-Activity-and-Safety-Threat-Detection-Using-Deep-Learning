@@ -25,7 +25,7 @@ pip install nudenet                     # optional: enables the NSFW card
 python demo/server.py --open            # http://127.0.0.1:8000
 ```
 
-The server loads `demo/models/screenguard_demo.onnx` (included). Without it, the server falls back to `exports/screenguard_ocrft.onnx`, then to `exports/screenguard.onnx`.
+The server loads `demo/models/screenguard_demo.onnx`, the model adapted to this desktop. Without it, the server falls back to `demo/models/screenguard_base.onnx`, the OCR-fine-tuned model it was adapted from. Run with `--model demo/models/screenguard_base.onnx` to watch the domain shift live. Without Tesseract the server still runs: the page then sends the desktop's own text in place of OCR.
 
 On the welcome screen, choose how the panel sees the desktop:
 

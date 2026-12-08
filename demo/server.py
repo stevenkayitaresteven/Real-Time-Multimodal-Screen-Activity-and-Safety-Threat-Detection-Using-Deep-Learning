@@ -41,8 +41,9 @@ from screenguard.ocr.engine import build_ocr  # noqa: E402
 from screenguard.realtime.backends import load_backend  # noqa: E402
 from screenguard.realtime.pipeline import AnalyzerConfig, ScreenAnalyzer  # noqa: E402
 
-DEFAULT_MODELS = [ROOT / "models" / "screenguard_demo.onnx", ROOT.parent / "exports" / "screenguard_ocrft.onnx",
-                  ROOT.parent / "exports" / "screenguard.onnx"]
+# adapted to the virtual desktop; the OCR-fine-tuned base model it starts from; then locally trained exports
+DEFAULT_MODELS = [ROOT / "models" / "screenguard_demo.onnx", ROOT / "models" / "screenguard_base.onnx",
+                  ROOT.parent / "exports" / "screenguard_ocrft.onnx", ROOT.parent / "exports" / "screenguard.onnx"]
 
 
 def find_model(path: Optional[str]) -> Path:
