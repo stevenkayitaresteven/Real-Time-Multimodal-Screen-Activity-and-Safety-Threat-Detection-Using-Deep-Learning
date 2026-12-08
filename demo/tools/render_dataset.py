@@ -55,7 +55,7 @@ def curated_specs(rng: random.Random, reps: int):
     out = []
     for rep in range(reps):
         for sid in CURATED_IDS:
-            bg = rng.sample([a for a in ACTIVITY_OF if a != CURATED_APP[sid]], rng.choice([0, 1, 2]))
+            bg = rng.sample([a for a in ACTIVITY_OF if a != CURATED_APP[sid]], rng.choice([0, 1, 2]))  # app ids, never the focused app
             bg_geom = [{"x": round(rng.uniform(0, .45), 3), "y": round(rng.uniform(0, .3), 3), "w": round(rng.uniform(.45, .7), 3), "h": round(rng.uniform(.5, .7), 3)} for _ in bg]
             out.append({"curated": sid, "wallpaper": rng.choice(WALLPAPERS), "clock": clock(rng), "bg": bg, "bgGeom": bg_geom,
                         "geom": {"x": round(rng.uniform(0, .2), 3), "y": round(rng.uniform(0, .08), 3), "w": round(rng.uniform(.62, .95), 3), "h": round(rng.uniform(.7, .96), 3)},
@@ -63,17 +63,17 @@ def curated_specs(rng: random.Random, reps: int):
     return out
 
 
-# Mirrors SCENARIOS in demo/static/js/content.js (checked at runtime against the page).
+# Scenario id -> app id, read from SCENARIOS in demo/static/js/content.js at runtime so it never drifts.
 CURATED_APP = {}
 CURATED_IDS = []
 
 CURATED_JS = """async (s) => {
   const { SCENARIOS } = await import('./js/content.js');
   const sc = SCENARIOS.find((x) => x.id === s.curated);
-  const sg = window.SG, APP = { web_browsing: 'browser', video_streaming: 'video', messaging: 'chat', email: 'mail', document_editing: 'docs',
-    code_editor: 'code', terminal: 'terminal', social_media: 'social', file_download: 'downloads' };
-  // background windows show the benign hand-written scenario of their app
-  const bgApps = s.bg.map((act, i) => { const id = APP[act], b = SCENARIOS.find((x) => x.app === id && x.threat === 'benign');
+  const sg = window.SG;
+  // background windows (app ids) show the benign hand-written scenario of their app
+  const bgApps = s.bg.map((id, i) => { const b = SCENARIOS.find((x) => x.app === id && x.threat === 'benign');
+    if (!b) throw new Error(`no benign scenario for background app ${id}`);
     return { id, state: b.state(), geom: s.bgGeom[i] }; });
   await sg.scene({ wallpaper: s.wallpaper, clock: s.clock, apps: [...bgApps, { id: sc.app, state: sc.state(), geom: s.geom, max: s.max }], focus: sc.app, videoT: s.videoT });
   return { activity: null, app: sc.app, threat: sc.threat };
@@ -119,11 +119,11 @@ async def worker(wid, url, jobs, out_dir, records, dom_frac, seed, progress):
             vw, vh = viewport(rng)
             await page.set_viewport_size({"width": vw, "height": vh})
             if "curated" in job:
-                lab = await page.evaluate(CURATED_JS, job)
+                lab = await asyncio.wait_for(page.evaluate(CURATED_JS, job), 60)
                 label = {"activity": ACTIVITY_OF[lab["app"]], "threat": lab["threat"], "app": lab["app"], "scenario": job["curated"], "background": job["bg"]}
             else:
                 spec, label = job
-                await page.evaluate("(s) => window.SG.scene(s)", spec)
+                await asyncio.wait_for(page.evaluate("(s) => window.SG.scene(s)", spec), 60)
             await page.wait_for_timeout(60)
             text = await page.evaluate("window.SG.visibleText()")
             capture = "dom" if rng.random() < dom_frac else "screenshot"
@@ -171,7 +171,7 @@ async def render(args):
             sc = await pg.evaluate("import('./js/content.js').then((m) => m.SCENARIOS.map((s) => [s.id, s.app]))")
             await b.close()
         CURATED_IDS = [s for s, _ in sc]
-        CURATED_APP.update({s: ACTIVITY_OF[a] for s, a in sc})
+        CURATED_APP.update(dict(sc))
         specs = curated_specs(rng, args.curated)
     else:
         specs = [random_scene(rng) for _ in range(args.n)]
@@ -187,8 +187,12 @@ async def render(args):
             print(f"[render] {progress[0]}/{len(specs)}  {time.time() - t0:.0f}s", flush=True)
 
     rep = asyncio.create_task(report())
-    await asyncio.gather(*[worker(w, args.url, jobs, out_dir, records, args.dom_frac, args.seed, progress) for w in range(args.workers)])
+    outcomes = await asyncio.gather(*[worker(w, args.url, jobs, out_dir, records, args.dom_frac, args.seed, progress) for w in range(args.workers)],
+                                    return_exceptions=True)
     rep.cancel()
+    errors = [o for o in outcomes if isinstance(o, BaseException)]
+    if errors:  # let every worker close its browser first, then fail loudly
+        raise errors[0]
     print(f"[render] {len(specs)} frames in {time.time() - t0:.0f}s; running OCR…", flush=True)
     if args.ocr:
         with ProcessPoolExecutor(args.ocr_workers) as ex:
