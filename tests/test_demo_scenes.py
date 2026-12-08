@@ -47,3 +47,36 @@ def test_random_scenes_are_consistent():
         for a in spec["apps"]:
             g = a["geom"]
             assert 0 <= g["x"] and g["x"] + g["w"] <= 1.001 and 0 <= g["y"] and g["y"] + g["h"] <= 1.001
+
+
+def test_lab_scenes_show_the_message_from_another_person():
+    rng = random.Random(2)
+    seen = set()
+    for _ in range(400):
+        spec, label = scenes.lab_scene(rng)
+        json.dumps(spec)
+        app = label["app"]
+        assert app in ("chat", "mail") and label["threat"] in scenes.LAB_PRIOR
+        seen.add((app, label["threat"]))
+        me = spec["user"]
+        assert me["email"].endswith("@aurora.mail")
+        state = spec["apps"][-1]["state"]
+        if app == "chat":
+            shown = state["contacts"][state["active"]]
+            assert shown["name"] != me["name"]
+            texts = [m["text"] for m in shown["messages"] if not m["me"]]
+            files = [m["attachment"]["name"] for m in shown["messages"] if m.get("attachment")]
+        else:
+            shown = state["emails"][state["selected"]]
+            assert shown["live"] and shown["to"] == me["email"] == state["account"]
+            texts, files = ["\n".join(shown["body"])], [shown["attachment"]["name"]] if shown.get("attachment") else []
+        assert label["message"] in texts or label["attachment"] in files  # the labelled message is the one on screen
+        if label["notify"]:
+            assert spec["notify"][0]["app"] == app
+    assert len(seen) == 10  # every threat in both apps
+
+
+def test_random_scene_user_chip():
+    rng = random.Random(3)
+    users = [scenes.random_scene(rng, user_p=0.5)[0].get("user") for _ in range(200)]
+    assert 40 < sum(u is not None for u in users) < 160

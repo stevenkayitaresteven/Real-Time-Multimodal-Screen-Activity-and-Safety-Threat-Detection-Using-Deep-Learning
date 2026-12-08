@@ -11,6 +11,7 @@ import './apps/social.js';
 import './apps/downloads.js';
 import { WEB, MAIL, DOWNLOADS } from './content.js';
 import { installSceneAPI } from './scene.js';
+import { net } from './net.js';
 
 const params = new URLSearchParams(location.search);
 const renderMode = params.has('render');
@@ -52,6 +53,19 @@ desktop.addEventListener('drop', (e) => {
 });
 
 const api = installSceneAPI(os);
+
+// Two-person lab: messages from other people appear as desktop notifications (the receiver's ScreenGuard sees them).
+net.on('welcome', () => os.setUser(net.me));
+net.on('chat', (m) => {
+  if (m.from === net.me.handle) return;
+  const sender = net.user(m.from)?.name || m.from;
+  os.notify({ app: 'chat', title: sender, text: m.text || `📎 ${m.attachment?.name || 'Attachment'}`, onClick: () => os.open('chat').openLive(m.from) });
+});
+net.on('mail', (m) => {
+  if (m.from === net.me.handle) return;
+  const sender = net.user(m.from)?.name || m.from;
+  os.notify({ app: 'mail', title: `${sender}: ${m.subject}`, text: m.body, onClick: () => os.open('mail').openLive(m.id) });
+});
 
 if (!renderMode) {
   os.open('mail', MAIL, { geom: { x: 0.16, y: 0.05, w: 0.74, h: 0.84 }, background: true });

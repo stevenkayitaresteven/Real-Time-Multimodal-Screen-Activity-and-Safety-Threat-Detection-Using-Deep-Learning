@@ -7,6 +7,10 @@
     python demo/tools/render_dataset.py --out data/demo/val --n 600 --seed 2
     # 3. held-out test: the hand-written scenarios in content.js, in random layouts
     python demo/tools/render_dataset.py --out data/demo/test_curated --curated 8 --seed 3
+    # 4. two-person lab scenes for training (typed messages from screenguard.data.message_corpus)
+    python demo/tools/render_dataset.py --out data/demo/train_lab --n 4000 --lab-frac 0.88 --user-p 0.5 --seed 11
+    # 5. held-out messages of the two-person lab, as received in Chatter and in Mailbox
+    python demo/tools/render_dataset.py --out data/demo/test_messages --messages demo/tools/heldout_messages.json --reps 2 --seed 5
 
 Each image is a real Chromium rendering of ``demo/static/index.html?render`` (no panel, no animations), saved the
 way the live demo sends frames (JPEG, at most 1440 px wide). A share of the frames is rendered with the in-page DOM
@@ -34,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from PIL import Image  # noqa: E402
 
-from scenes import ACTIVITY_OF, WALLPAPERS, clock, random_scene  # noqa: E402
+from scenes import ACTIVITY_OF, LAB_PEOPLE, WALLPAPERS, clock, lab_prior, lab_scene, random_scene  # noqa: E402
 
 VIEWPORTS = [(1366, 768), (1440, 900), (1536, 864), (1280, 800), (1600, 900), (1920, 1080), (1280, 720), (1680, 1050)]
 PANEL = 414  # ScreenGuard panel + gaps in the live demo
@@ -48,6 +52,54 @@ def viewport(rng: random.Random):
     if rng.random() < 0.8:
         w -= PANEL
     return max(800, w - 34), max(560, h - 34)
+
+
+def lab_person(name: str) -> dict:
+    return {"name": name, "email": ".".join(name.lower().split()) + "@aurora.mail"}
+
+
+def message_specs(rng: random.Random, path: str, sets, reps: int):
+    """Held-out messages (demo/tools/heldout_messages.json) as the receiver sees them in the two-person lab."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    out = []
+    for set_name in sets:
+        for k, item in enumerate(data[set_name]):
+            label, text, attachment = (item + [None])[:3]
+            for app in ("chat", "mail"):
+                for _ in range(reps):
+                    me, sender = (lab_person(n) for n in rng.sample(LAB_PEOPLE, 2))
+                    words = text.split()
+                    bg = rng.sample([a for a in ACTIVITY_OF if a not in ("chat", "mail")], rng.choice([0, 0, 1]))
+                    out.append({"message": {"text": text, "attachment": attachment, "label": label, "id": f"{set_name}{k:02d}", "set": set_name},
+                                "app": app, "me": me, "sender": sender, "subject": " ".join(words[:7]).rstrip(".,:;!?") if words else "(no subject)",
+                                "intro": rng.choice([None, None, "hey! how are you?", "did you get my last message?"]),
+                                "notify": rng.random() < 0.3, "wallpaper": rng.choice(WALLPAPERS), "clock": clock(rng), "bg": bg,
+                                "bgGeom": [{"x": round(rng.uniform(0, .45), 3), "y": round(rng.uniform(0, .3), 3), "w": round(rng.uniform(.45, .7), 3), "h": round(rng.uniform(.5, .7), 3)} for _ in bg],
+                                "geom": {"x": round(rng.uniform(0, .15), 3), "y": round(rng.uniform(0, .06), 3), "w": round(rng.uniform(.7, .95), 3), "h": round(rng.uniform(.75, .96), 3)},
+                                "max": rng.random() < 0.25, "size": f"{rng.randint(90, 990)} KB"})
+    return out
+
+
+MESSAGE_JS = """async (s) => {
+  const { CHAT, MAIL, SCENARIOS } = await import('./js/content.js');
+  const m = s.message;
+  const att = m.attachment ? { name: m.attachment, size: s.size } : undefined;
+  let state;
+  if (s.app === 'chat') {
+    const msgs = [];
+    if (s.intro) msgs.push({ me: true, text: s.intro, time: '4:02 PM' });
+    if (m.text) msgs.push({ me: false, text: m.text, time: '4:05 PM' });
+    if (att) msgs.push({ me: false, text: '', attachment: att, time: '4:05 PM' });
+    state = { contacts: [{ name: s.sender.name, email: s.sender.email, online: true, messages: msgs }, ...CHAT.contacts], active: 0 };
+  } else {
+    state = { ...MAIL, account: s.me.email, selected: 0, emails: [{ live: true, from: s.sender.name, addr: s.sender.email, to: s.me.email, subject: s.subject,
+      time: '4:05 PM', unread: false, body: m.text.split('\\n'), attachment: att }, ...MAIL.emails] };
+  }
+  const bgApps = s.bg.map((id, i) => ({ id, state: SCENARIOS.find((x) => x.app === id && x.threat === 'benign').state(), geom: s.bgGeom[i] }));
+  const notify = s.notify ? [{ app: s.app, title: s.app === 'chat' ? s.sender.name : `${s.sender.name}: ${s.subject}`, text: m.text || `📎 ${m.attachment}` }] : [];
+  await window.SG.scene({ wallpaper: s.wallpaper, clock: s.clock, user: s.me, notify, apps: [...bgApps, { id: s.app, state, geom: s.geom, max: s.max }], focus: s.app });
+  return null;
+}"""
 
 
 def curated_specs(rng: random.Random, reps: int):
@@ -121,6 +173,11 @@ async def worker(wid, url, jobs, out_dir, records, dom_frac, seed, progress):
             if "curated" in job:
                 lab = await asyncio.wait_for(page.evaluate(CURATED_JS, job), 60)
                 label = {"activity": ACTIVITY_OF[lab["app"]], "threat": lab["threat"], "app": lab["app"], "scenario": job["curated"], "background": job["bg"]}
+            elif "message" in job:
+                await asyncio.wait_for(page.evaluate(MESSAGE_JS, job), 60)
+                m = job["message"]
+                label = {"activity": ACTIVITY_OF[job["app"]], "threat": m["label"], "app": job["app"], "scenario": m["id"], "background": job["bg"],
+                         "message_set": m["set"], "message": m["text"], "attachment": m["attachment"], "notify": job["notify"]}
             else:
                 spec, label = job
                 await asyncio.wait_for(page.evaluate("(s) => window.SG.scene(s)", spec), 60)
@@ -138,7 +195,7 @@ async def worker(wid, url, jobs, out_dir, records, dom_frac, seed, progress):
             w, h = Image.open(io.BytesIO(jpg)).size
             records[i] = {"image": name, "text": text, "url": None, "activity": label["activity"], "threat": label["threat"], "nsfw": None,
                           "device": "desktop", "width": w, "height": h, "capture": capture, "app": label["app"], "background": label.get("background", []),
-                          **({"scenario": label["scenario"]} if "scenario" in label else {})}
+                          **{k: label[k] for k in ("scenario", "message_set", "message", "attachment", "notify") if k in label}}
             done += 1
             progress[0] += 1
         await browser.close()
@@ -159,7 +216,9 @@ async def render(args):
     (out_dir / "images").mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)
     jobs: asyncio.Queue = asyncio.Queue()
-    if args.curated:
+    if args.messages:
+        specs = message_specs(rng, args.messages, args.sets, args.reps)
+    elif args.curated:
         global CURATED_IDS, CURATED_APP
         from playwright.async_api import async_playwright
 
@@ -174,7 +233,13 @@ async def render(args):
         CURATED_APP.update(dict(sc))
         specs = curated_specs(rng, args.curated)
     else:
-        specs = [random_scene(rng) for _ in range(args.n)]
+        if args.real_messages:
+            from screenguard.data import message_corpus as mc
+
+            p = {k: float(v) for k, v in (kv.split("=") for kv in args.real_p.split(","))}
+            print(f"[render] real messages ({args.real_split} split): {mc.use_real_messages(args.real_messages, p, args.real_split)}, p={p}")
+        prior = lab_prior(args.lab_benign)
+        specs = [lab_scene(rng, prior=prior) if rng.random() < args.lab_frac else random_scene(rng, user_p=args.user_p) for _ in range(args.n)]
     for i, s in enumerate(specs):
         jobs.put_nowait((i, s))
     records = [None] * len(specs)
@@ -210,6 +275,15 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--n", type=int, default=1000, help="number of random scenes")
     ap.add_argument("--curated", type=int, default=0, help="render the hand-written scenarios this many times each instead")
+    ap.add_argument("--messages", default=None, help="render held-out messages (JSON, see demo/tools/heldout_messages.json) instead")
+    ap.add_argument("--sets", nargs="+", default=["A", "B"], help="message sets to render")
+    ap.add_argument("--reps", type=int, default=2, help="layouts per message and app")
+    ap.add_argument("--lab-frac", type=float, default=0.0, help="share of scenes that are two-person lab messages (Chatter/Mailbox)")
+    ap.add_argument("--user-p", type=float, default=0.0, help="share of other scenes with a signed-in user in the menu bar")
+    ap.add_argument("--lab-benign", type=float, default=None, help="benign share of lab scenes (default: scenes.LAB_PRIOR)")
+    ap.add_argument("--real-messages", default=None, help="SMS Spam Collection file: mix real messages into lab scenes")
+    ap.add_argument("--real-split", default="train", choices=["train", "val", "test"])
+    ap.add_argument("--real-p", default="benign=0.45,scam=0.3", help="chance that a message with this label is a real one")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--url", default="http://127.0.0.1:8765/index.html?render=1")
     ap.add_argument("--workers", type=int, default=3)

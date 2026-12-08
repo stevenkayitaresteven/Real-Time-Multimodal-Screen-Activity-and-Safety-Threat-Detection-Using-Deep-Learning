@@ -100,6 +100,12 @@ export const SITES = {
     return `<div class="st-image"><img src="${d.src}" alt="${esc(d.name || 'image')}"></div>`;
   },
 
+  offline(d) {
+    return `<div class="st-offline"><div class="st-offline-ic">${icon('cloud-off', 44)}</div><h1>This page isn't in the lab</h1>
+      <p><b>${esc(d.domain)}</b> is not part of the Live Lab's offline web, so nothing was loaded.</p>
+      <p class="st-offline-url">${esc(d.url)}</p><p class="st-offline-note">Links people send you open here, so you can see where they really lead.</p></div>`;
+  },
+
   blank(d) {
     return `<div class="st-blank"><div class="st-blank-logo">${icon('globe', 46)}</div><div class="st-search-box st-blank-box">${icon('search', 16)}<span>Search the web or type a URL</span></div>
       <div class="st-speed">${(d.tiles || ['Daily Lattice', 'Openpedia', 'Seekr', 'Streamly', 'Circle', 'MarketHub']).map((t) => `<div class="st-tile"><span>${avatar(t, 40)}</span>${esc(t)}</div>`).join('')}</div></div>`;

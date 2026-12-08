@@ -183,14 +183,17 @@ def train(cfg: Config, log=print) -> Dict:
     if frozen:
         log(f"[freeze] {', '.join(tc.freeze)}: {sum(p.numel() for m in frozen for p in m.parameters()) / 1e6:.2f}M params fixed")
 
-    decay, no_decay = [], []
+    groups: Dict[tuple, list] = {}
     for n, p in model.named_parameters():
         if not p.requires_grad:
             continue
-        (no_decay if p.ndim <= 1 or n.endswith(("pos", "task_tokens", "type_embed")) else decay).append(p)
-    opt = torch.optim.AdamW([{"params": decay, "weight_decay": tc.weight_decay},
-                             {"params": no_decay, "weight_decay": 0.0},
-                             {"params": criterion.parameters(), "weight_decay": 0.0}], lr=tc.lr)
+        mult = next((m for prefix, m in tc.lr_mult.items() if n == prefix or n.startswith(prefix + ".")), 1.0)
+        wd = 0.0 if p.ndim <= 1 or n.endswith(("pos", "task_tokens", "type_embed")) else tc.weight_decay
+        groups.setdefault((mult, wd), []).append(p)
+    param_groups = [{"params": ps, "weight_decay": wd, "lr": tc.lr * mult} for (mult, wd), ps in groups.items()]
+    if tc.lr_mult:
+        log("[lr] " + ", ".join(f"{k}: x{v}" for k, v in tc.lr_mult.items()))
+    opt = torch.optim.AdamW(param_groups + [{"params": criterion.parameters(), "weight_decay": 0.0}], lr=tc.lr)
     total_steps = max(1, tc.epochs * len(train_dl))
     warmup = int(tc.warmup_frac * total_steps)
 
