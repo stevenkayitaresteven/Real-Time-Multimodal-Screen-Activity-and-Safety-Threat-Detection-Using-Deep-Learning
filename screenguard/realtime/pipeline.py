@@ -56,8 +56,12 @@ class AnalyzerConfig:
 
 
 class ScreenAnalyzer:
-    def __init__(self, backend: Backend, ocr: Optional[OCREngine] = None, cfg: Optional[AnalyzerConfig] = None):
+    def __init__(self, backend: Backend, ocr: Optional[OCREngine] = None, cfg: Optional[AnalyzerConfig] = None,
+                 nsfw_expert: Optional[Callable] = None):
         self.backend = backend
+        # Optional NSFW expert (see screenguard/nsfw_expert.py): image -> NSFWResult. Used when the network's
+        # NSFW head is untrained, and averaged with the head when both are available.
+        self.nsfw_expert = nsfw_expert
         self.cfg = cfg or AnalyzerConfig()
         self.ocr = ocr or NullOCR()
         self.async_ocr = AsyncOCR(self.ocr) if (self.cfg.async_ocr and not isinstance(self.ocr, NullOCR)) else None
@@ -144,8 +148,19 @@ class ScreenAnalyzer:
         p_threat_model = probs["threat"] if "threat" in self.trained else np.eye(len(threat_classes))[0]
         p_threat = fuse_threat(p_threat_model, ev.class_scores, threat_classes, self.cfg.decision)
         lat["rules"] = (time.perf_counter() - t0) * 1000
+
+        nsfw = None
+        head_ok = "nsfw" in self.trained and "nsfw" in probs
+        if self.nsfw_expert is not None:
+            t0 = time.perf_counter()
+            r = self.nsfw_expert(image)
+            lat["nsfw"] = (time.perf_counter() - t0) * 1000
+            p = 0.5 * (np.asarray(r.probs, dtype=np.float64) + probs["nsfw"]) if head_ok else np.asarray(r.probs, dtype=np.float64)
+            nsfw = {"p": p, "regions": list(r.regions), "engine": r.engine + ("+head" if head_ok else "")}
+        elif head_ok:
+            nsfw = {"p": probs["nsfw"], "regions": [], "engine": "model"}
         return {"probs": probs, "p_threat_model": p_threat_model, "p_threat": p_threat, "evidence": ev, "text": text,
-                "ocr_engine": ocr_engine, "ocr_fid": ocr_fid, "scene_fid": scene_fid, "image": image}
+                "ocr_engine": ocr_engine, "ocr_fid": ocr_fid, "scene_fid": scene_fid, "image": image, "nsfw": nsfw}
 
     def _finalize(self, raw: Dict, fid: int, now: float, analyzed: bool, info: Dict, lat: Dict[str, float],
                   t_start: float) -> Dict:
@@ -159,12 +174,15 @@ class ScreenAnalyzer:
         if evt:
             alerts.append(asdict(evt))
         nsfw = {"available": False}
-        if "nsfw" in self.trained and "nsfw" in probs:
-            p_nsfw = self.ema.update("nsfw", probs["nsfw"])
+        if raw.get("nsfw") is not None:
+            p_nsfw = self.ema.update("nsfw", raw["nsfw"]["p"])
             nsfw_classes = self.tasks["nsfw"]
             nsfw_score = float(1.0 - p_nsfw[0])
             nsfw = {"available": True, "label": nsfw_classes[int(np.argmax(p_nsfw))], "score": round(nsfw_score, 4),
-                    "probs": {c: round(float(p), 4) for c, p in zip(nsfw_classes, p_nsfw)}}
+                    "probs": {c: round(float(p), 4) for c, p in zip(nsfw_classes, p_nsfw)},
+                    "source": raw["nsfw"]["engine"],
+                    "regions": [{"label": g.label, "category": g.category, "score": round(g.score, 3),
+                                 "box": [round(v, 4) for v in g.box]} for g in raw["nsfw"]["regions"]]}
             evt = self.alerts["nsfw"].update(nsfw_score, nsfw_classes[int(np.argmax(p_nsfw[1:])) + 1], now)
             if evt:
                 alerts.append(asdict(evt))

@@ -39,6 +39,24 @@ flowchart LR
     L --> M[Alerts with reasons<br/>console / JSONL / UI]
 ```
 
+## Live demo: ScreenGuard Live Lab
+
+![ScreenGuard Live Lab: a virtual desktop with a phishing page open, analysed live by the ScreenGuard panel](docs/demo/live-phishing.jpg)
+
+The Live Lab is a virtual desktop in the browser with nine working apps, one for each activity. The real pipeline
+watches it live: browser, video player, chat, mail, word processor, code editor, terminal, social feed and downloads.
+Use the apps, load one of the 27 phishing, scam, malware and suspicious-command scenarios, or take the 3-minute
+guided tour. The panel shows the predicted activity, the threat with its evidence, the NSFW verdict, alerts, Grad-CAM
+heat maps and per-stage latency for every frame.
+
+```bash
+pip install -e ".[demo]" && python demo/server.py --open
+```
+
+The model the demo uses was adapted to this desktop, and its held-out results are reported. NSFW verdicts come from
+an optional pretrained expert (NudeNet), because the network's own NSFW head has no licensed training data. Details
+are in [demo/README.md](demo/README.md).
+
 ## Highlights
 - **Multimodal multi-task model** (`ScreenThreatNet`): vision tokens and text tokens fused by a Transformer in which
   each task owns a query token. Concat and gated (GMU) fusion are included as baselines.
@@ -114,6 +132,8 @@ screenguard/
   realtime/                capture sources, change detector, smoothing/alerts, backends, pipeline
   explain/gradcam.py       Grad-CAM + text saliency
   training.py evaluate.py calibration.py metrics.py export.py benchmark.py privacy.py cli.py
+  nsfw_expert.py           optional pretrained NSFW expert (NudeNet, frame + tiles) for the nsfw task
+demo/                      ScreenGuard Live Lab: virtual desktop + live panel (FastAPI + WebSocket), adapted model
 configs/default.yaml       main experiment configuration
 scripts/                   reproduce.sh, run_ablations.py, evaluate_main.py, make_figures.py
 docs/                      ARCHITECTURE, DATASETS, ETHICS, EXPERIMENTS (+ results/)
