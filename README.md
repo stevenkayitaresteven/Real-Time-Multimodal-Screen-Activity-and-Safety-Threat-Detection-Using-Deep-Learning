@@ -55,8 +55,21 @@ picture, the change test, OCR, the network, the rules and the alarm, with their 
 the network itself: the 40 picture tiles and the text pieces each question attended to, and how it weighed words
 against pixels.
 
+Two commands install and start it on Windows, macOS or Linux. The demo needs no PyTorch, and the installer sets
+everything up in a private environment, Tesseract OCR included (see [demo/README.md](demo/README.md#run-it)):
+
+macOS and Linux:
+
 ```bash
-pip install -e ".[demo]" && python demo/server.py --open
+sh demo/install.sh
+sh demo/start.sh
+```
+
+Windows (Command Prompt or PowerShell, or double-click the two files):
+
+```bat
+demo\install.bat
+demo\start.bat
 ```
 
 [Watch the 2-minute walkthrough](docs/demo/screenguard-live-lab.mp4): the guided tour runs live, and the panel shows

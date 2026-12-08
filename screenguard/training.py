@@ -246,7 +246,7 @@ def train(cfg: Config, log=print) -> Dict:
                **{f"val_{t}_f1": rep[t]["macro_f1"] for t in trained_tasks if t in rep},
                "task_sigma": {t: round(float(criterion.log_vars[t].detach().exp().sqrt()), 3) for t in TASKS}}
         history.append(rec)
-        with open(out / "train_log.jsonl", "a") as fh:
+        with open(out / "train_log.jsonl", "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\n")
         log(f"[epoch {epoch}] {rec['time_s']}s loss={train_losses} val_score={rep['score']:.4f} " +
             " ".join(f"{t}:acc={rep[t]['accuracy']:.3f}/f1={rep[t]['macro_f1']:.3f}" for t in trained_tasks if t in rep))
@@ -270,7 +270,7 @@ def train(cfg: Config, log=print) -> Dict:
     save_checkpoint(str(out / "best.pt"), model.cpu(), cfg, meta)
     summary = {"best_epoch": best_epoch, "val_score": val_rep["score"], "temperatures": temps, "n_params": n_params,
                "train_time_s": round(time.time() - t0, 1), "val": val_rep}
-    (out / "val_metrics.json").write_text(json.dumps(summary, indent=2))
+    (out / "val_metrics.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     log(f"[done] best_epoch={best_epoch} val_score={val_rep['score']:.4f} temps={ {k: round(v, 3) for k, v in temps.items()} } "
         f"-> {out / 'best.pt'}")
     return summary

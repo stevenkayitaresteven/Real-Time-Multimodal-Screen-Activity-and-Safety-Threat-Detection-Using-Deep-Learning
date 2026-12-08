@@ -58,3 +58,22 @@ def test_no_text_means_no_text_attention(model):
     for a in r["tasks"].values():
         assert a["text"] == [] and a["share_text"] == 0
         assert sum(a["visual"]) > 0  # all attention goes to the screen tiles and the task tokens
+
+
+def test_onnx_readout_matches_pytorch(model, tmp_path):
+    """The exported read-out (used by the demo without PyTorch) returns what the PyTorch path returns."""
+    pytest.importorskip("onnx")
+    pytest.importorskip("onnxruntime")
+    from screenguard.explain.attention import OnnxAttention, export_attention_onnx
+
+    path = tmp_path / "m.attn.onnx"
+    rep = export_attention_onnx(model, (144, 256), 256, str(path))
+    assert rep["grid"] == [5, 8] and rep["max_abs_diff"] < 1e-4
+    onnx_ro = OnnxAttention(str(path))
+    for text in ("Reset your password at aurora-mail-security.com/renew", ""):
+        a = fusion_attention(model, screen(), text, (144, 256), 256, temperatures={"threat": 2.0})
+        b = onnx_ro(screen(), text, temperatures={"threat": 2.0})
+        assert a["pieces"] == b["pieces"] and a["grid"] == b["grid"] and a["has_text"] == b["has_text"]
+        for t in model.task_names:
+            for k in ("visual", "text", "logits", "probs"):
+                assert np.allclose(a["tasks"][t][k], b["tasks"][t][k], atol=1e-4), (t, k)

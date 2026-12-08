@@ -41,7 +41,7 @@ plt.rcParams.update({
 
 def load(name):
     p = RES / name
-    return json.loads(p.read_text()) if p.exists() else None
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
 def save(fig, name):
@@ -142,7 +142,7 @@ def samples():
         return
     from PIL import Image
 
-    recs = [json.loads(l) for l in man.read_text().splitlines()]
+    recs = [json.loads(l) for l in man.read_text(encoding="utf-8").splitlines()]
     want = [("web_browsing", "phishing"), ("web_browsing", "scam"), ("email", "phishing"), ("terminal", "suspicious_command"),
             ("file_download", "malware_download"), ("messaging", "scam"), ("code_editor", "benign"), ("video_streaming", "benign"),
             ("social_media", "benign"), ("document_editing", "benign"), ("web_browsing", "suspicious_command"), ("email", "benign")]
@@ -173,7 +173,7 @@ def gradcam():
 
     model, ck = load_checkpoint(str(ckpt))
     cfg = ck["config_obj"]
-    recs = [json.loads(l) for l in man.read_text().splitlines()]
+    recs = [json.loads(l) for l in man.read_text(encoding="utf-8").splitlines()]
     cases = [("web_browsing", "phishing", "threat"), ("web_browsing", "scam", "threat"), ("code_editor", "benign", "activity")]
     fig, axes = plt.subplots(1, 3, figsize=(17, 4.8), gridspec_kw={"width_ratios": [0.6, 1, 1]})
     for ax, (act, thr, task) in zip(axes, cases):

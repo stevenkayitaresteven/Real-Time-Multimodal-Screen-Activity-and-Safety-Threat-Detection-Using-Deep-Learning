@@ -14,6 +14,10 @@ through ``/ws/net`` (see ``demo/relay.py``). Each window runs its own ScreenGuar
 screen is analysed exactly as any other screen. To use two computers, start the server with ``--host 0.0.0.0``.
 
 Nothing is written to disk: frames live in memory for one analysis step, messages for the life of the process.
+(The one exception: a Tesseract build that cannot read stdin gets each frame through a temporary file, deleted
+right after OCR.) PyTorch is optional: the network, "Inside the AI" and the "Why?" occlusion map all run on
+ONNX Runtime; with PyTorch and the .pt checkpoint, "Why?" uses Grad-CAM. ``python demo/server.py --check``
+tests every part once.
 """
 from __future__ import annotations
 
@@ -22,6 +26,7 @@ import asyncio
 import base64
 import io
 import json
+import mimetypes
 import os
 import socket
 import sys
@@ -44,8 +49,9 @@ from PIL import Image  # noqa: E402
 from relay import Relay  # noqa: E402
 from screenguard.analysis.decision import MODES  # noqa: E402
 from screenguard.data.preprocess import letterbox, preprocess  # noqa: E402
-from screenguard.explain.attention import fusion_attention, top_pieces  # noqa: E402
-from screenguard.explain.occlusion import text_occlusion  # noqa: E402
+from screenguard.explain.attention import OnnxAttention, fusion_attention, top_pieces  # noqa: E402
+from screenguard.explain.heatmap import overlay  # noqa: E402
+from screenguard.explain.occlusion import text_occlusion, visual_occlusion  # noqa: E402
 from screenguard.nsfw_expert import load_nsfw_expert  # noqa: E402
 from screenguard.ocr.engine import build_ocr  # noqa: E402
 from screenguard.realtime.backends import load_backend  # noqa: E402
@@ -94,7 +100,7 @@ class Engine:
         # A few frames at once (OCR is a subprocess and ONNX Runtime sessions are thread-safe), so two signed-in
         # users do not wait for each other; more than that only adds latency on a small CPU.
         self.slots = threading.BoundedSemaphore(max(1, concurrency))
-        self.explain_lock = threading.Lock()  # Grad-CAM hooks a shared PyTorch model
+        self.explain_lock = threading.Lock()  # Grad-CAM back-propagates through a shared PyTorch model
         meta = self.backend.meta
         self.info = {
             "model": model.name, "backend": meta.get("backend"), "vision": meta.get("vision"), "fusion": meta.get("fusion"),
@@ -102,20 +108,43 @@ class Engine:
             "params": meta.get("params", 1_280_000), "ocr": self.ocr.name, "nsfw_expert": getattr(self.nsfw, "name", None),
             "trained_on": meta.get("trained_on"), "decision_modes": list(MODES),
         }
-        self.explainer = self._load_explainer(model)
-        self.info["explain"] = self.explainer is not None
+        # "Inside the AI": the exported attention read-out (ONNX Runtime, no PyTorch) when it sits next to the model
+        self.attention = self._load_attention(model, threads)
+        # Grad-CAM for "Why?" needs PyTorch and the .pt checkpoint; without them "Why?" uses an occlusion map
+        self.explainer = self._load_explainer(model, need_attention=self.attention is None)
+        self.info["explain"] = True
+        self.info["explain_method"] = "gradcam" if self.explainer is not None else "occlusion"
+        self.info["inside"] = self.attention is not None or self.explainer is not None
 
     @staticmethod
-    def _load_explainer(model: Path):
+    def _load_attention(model: Path, threads: int):
+        path = model.with_name(model.stem + ".attn.onnx")
+        if not path.exists():
+            return None
+        try:
+            return OnnxAttention(str(path), threads=threads)
+        except Exception as exc:  # an old or foreign file: fall back to PyTorch if it is there
+            print(f"[demo] {path.name} not used: {exc}")
+            return None
+
+    @staticmethod
+    def _load_explainer(model: Path, need_attention: bool = False):
         ckpt = model.with_suffix(".pt")
         if not ckpt.exists():
+            return None
+        try:
+            import torch  # noqa: F401  (optional: only for Grad-CAM)
+        except Exception:
+            if need_attention:
+                print("[demo] PyTorch is not installed: 'Why?' uses occlusion maps. "
+                      f"'Inside the AI' needs {model.stem}.attn.onnx next to the model.")
             return None
         try:
             from screenguard.training import load_checkpoint
             m, ck = load_checkpoint(str(ckpt), map_location="cpu")
             return m.eval(), ck["config_obj"]
-        except Exception as exc:  # torch missing or incompatible checkpoint: explanations are optional
-            print(f"[demo] explanations disabled: {exc}")
+        except Exception as exc:  # incompatible checkpoint: Grad-CAM is optional
+            print(f"[demo] Grad-CAM disabled ({exc.__class__.__name__}: {exc}); 'Why?' uses occlusion maps")
             return None
 
     def new_session(self) -> "Session":
@@ -202,13 +231,20 @@ class Session:
 
     def inside(self, frame_id=None) -> Dict:
         """Fusion attention of each task token for the last analysed frame (screenguard/explain/attention.py)."""
-        if self.engine.explainer is None or self.last_image is None:
-            return {"type": "inside", "error": "Needs demo/models/*.pt and PyTorch."}
-        model, cfg = self.engine.explainer
+        eng = self.engine
+        if self.last_image is None:
+            return {"type": "inside", "error": "No screen analysed yet."}
+        if eng.attention is None and eng.explainer is None:
+            return {"type": "inside", "error": f"Needs {eng.model_path.stem}.attn.onnx next to the model "
+                                               "(made by `screenguard export`), or PyTorch and the .pt checkpoint."}
         t0 = time.perf_counter()
-        with self.engine.explain_lock:
-            r = fusion_attention(model, self.last_image, self.last_text, tuple(cfg.data.img_size), cfg.data.max_text_len,
-                                 self.analyzer.temps)
+        if eng.attention is not None:
+            r = eng.attention(self.last_image, self.last_text, self.analyzer.temps)
+        else:
+            model, cfg = eng.explainer
+            with eng.explain_lock:
+                r = fusion_attention(model, self.last_image, self.last_text, tuple(cfg.data.img_size),
+                                     cfg.data.max_text_len, self.analyzer.temps)
         tasks = self.engine.backend.meta["tasks"]
         out = {"type": "inside", "id": frame_id, "grid": r["grid"], "pieces": r["pieces"], "n_text_tokens": r["n_text_tokens"],
                "has_text": r["has_text"], "trained": self.engine.backend.meta.get("tasks_trained", list(tasks)), "tasks": {}}
@@ -247,8 +283,14 @@ class Session:
                 "words": r["words"], "variants": r["variants"], "ms": round((time.perf_counter() - t0) * 1000, 1)}
 
     def explain(self, task: str = "threat") -> Dict:
-        if self.engine.explainer is None or self.last_image is None:
-            return {"type": "explain", "error": "Explanations need demo/models/*.pt and PyTorch."}
+        """A heat map of the screen regions behind the current decision: Grad-CAM with PyTorch, else occlusion."""
+        tasks = self.engine.backend.meta["tasks"]
+        if self.last_image is None:
+            return {"type": "explain", "error": "No screen analysed yet."}
+        if task not in tasks:
+            return {"type": "explain", "error": f"Unknown task {task!r}"}
+        if self.engine.explainer is None:
+            return self._explain_occlusion(task)
         from screenguard.explain.gradcam import explain
 
         model, cfg = self.engine.explainer
@@ -256,9 +298,36 @@ class Session:
             r = explain(model, self.last_image, self.last_text, tuple(cfg.data.img_size), cfg.data.max_text_len, task=task)
         over = r["overlay"]
         over.thumbnail((960, 960))
-        tasks = self.engine.backend.meta["tasks"]
-        return {"type": "explain", "task": task, "label": tasks[task][r["class_index"]], "overlay": b64_image(over, "JPEG"),
-                "top_words": r.get("top_words", [])}
+        return {"type": "explain", "task": task, "method": "gradcam", "label": tasks[task][r["class_index"]],
+                "overlay": b64_image(over, "JPEG"), "top_words": r.get("top_words", [])}
+
+    def _explain_occlusion(self, task: str) -> Dict:
+        """Hide one screen tile at a time (and one word at a time) and keep what lowers the decision most."""
+        backend, temp = self.engine.backend, self.analyzer.temps.get(task, 1.0)
+        size = tuple(backend.meta["img_size"])
+        x = preprocess(self.last_image, size)
+        ids = self.analyzer.tok.encode(self.last_text)
+
+        def logits(X, I):
+            return backend.infer(X.astype(np.float32), I)[task] / temp
+
+        grid = self.engine.attention.meta["grid"] if self.engine.attention is not None else (5, 8)
+        with self.engine.slots:
+            r = visual_occlusion(logits, x, ids, grid)
+            words = text_occlusion(logits, x, self.last_text, self.analyzer.tok.encode, target=r["target"])["words"] \
+                if self.last_text.strip() else []
+        over, _ = overlay(self.last_image, r["drop"], size)
+        over.thumbnail((960, 960))
+        return {"type": "explain", "task": task, "method": "occlusion", "label": backend.meta["tasks"][task][r["target"]],
+                "overlay": b64_image(over, "JPEG"), "top_words": [w for w, _ in words]}
+
+
+# Windows takes file types from the registry, where some programs register .js as text/plain; browsers then refuse
+# to run the page's JavaScript modules. Pin the types the page needs.
+for _ext, _type in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".css", "text/css"), (".svg", "image/svg+xml"),
+                    (".json", "application/json"), (".woff2", "font/woff2"), (".png", "image/png"), (".jpg", "image/jpeg"),
+                    (".mp4", "video/mp4"), (".html", "text/html")):
+    mimetypes.add_type(_type, _ext)
 
 
 def create_app(engine: Engine, relay: Optional[Relay] = None) -> FastAPI:
@@ -360,6 +429,88 @@ def lan_ip() -> str:
         s.close()
 
 
+CHECK_MESSAGE = ("Security alert: your account will be suspended today. Verify your identity now at "
+                 "http://paypa1-account-verify.com/login and reply with the 6-digit code we sent you.")
+
+
+def self_check(engine: Engine) -> bool:
+    """Run every part of the demo once on a test screen and print a short report (used by demo/install.py)."""
+    from PIL import ImageDraw, ImageFont
+
+    def font(size):
+        try:
+            return ImageFont.load_default(size=size)  # Pillow >= 10.1: a scalable font
+        except TypeError:
+            return ImageFont.load_default()
+
+    img = Image.new("RGB", (1280, 720), "white")
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, 1280, 56], fill="#1f2937")
+    d.text((24, 14), "Chatter  -  Alex Morgan", fill="white", font=font(26))
+    y = 100
+    for line in ("Security alert: your account will be suspended today.", "Verify your identity now at",
+                 "http://paypa1-account-verify.com/login", "and reply with the 6-digit code we sent you."):
+        d.text((60, y), line, fill="black", font=font(30))
+        y += 48
+    ok = True
+
+    def report(name, good, text):
+        print(f"  {name:<15}{'OK  ' if good else 'FAIL'}  {text}", flush=True)
+
+    import onnxruntime as ort
+    try:
+        s = engine.new_session()
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=90)
+        url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        r = s.process({"image": url, "text_source": "dom", "dom_text": CHECK_MESSAGE})
+        net = s.trace(r)["net"]["threat"]
+        top = max((k for k in net if k != "benign"), key=net.get)
+        report("Model", True, f"{engine.model_path.name} on ONNX Runtime {ort.__version__}, "
+                              f"{r['latency_ms'].get('model', 0):.0f} ms per frame")
+        report("Test message", net[top] > 0.5, f"network: {top} {net[top]:.0%} (a phishing message, so a threat is expected)")
+    except Exception as exc:  # noqa: BLE001
+        report("Model", False, f"{exc.__class__.__name__}: {exc}")
+        return False
+    ok = ok and net[top] > 0.5
+    if engine.ocr.name == "none":
+        report("OCR", True, "off (Tesseract not installed, or --ocr none): the page's own text is used instead")
+    else:
+        try:
+            res = engine.ocr.read(img)
+            words = len(res.words)
+            report("OCR", words >= 5, f"Tesseract at {getattr(engine.ocr, 'cmd', '?')}: read {words} words "
+                                     f"in {res.latency_ms:.0f} ms")
+        except Exception as exc:  # noqa: BLE001
+            report("OCR", False, f"{exc.__class__.__name__}: {exc}")
+    report("NSFW expert", True, (engine.nsfw.name if engine.nsfw else "NudeNet not installed (optional)"))
+    i = s.inside()
+    good = "error" not in i
+    ok = ok and good
+    report("Inside the AI", good, i.get("error") or ("attention read-out on ONNX Runtime" if engine.attention
+                                                      else "attention read-out on PyTorch"))
+    e = s.explain("threat")
+    good = "error" not in e
+    ok = ok and good
+    report("Why?", good, e.get("error") or ("Grad-CAM (PyTorch)" if e.get("method") == "gradcam" else
+                                           "occlusion map on ONNX Runtime"))
+    return ok
+
+
+def pick_port(host: str, port: int, tries: int = 20) -> int:
+    """``port`` if it is free on ``host``, otherwise the next free one (another program, or an earlier demo, may hold it)."""
+    bind = "" if host in ("0.0.0.0", "::") else host
+    family = socket.AF_INET6 if ":" in bind else socket.AF_INET
+    for p in range(port, port + tries):
+        with socket.socket(family, socket.SOCK_STREAM) as s:
+            try:
+                s.bind((bind, p))
+                return p
+            except OSError:
+                continue
+    raise SystemExit(f"[demo] ports {port}-{port + tries - 1} are all in use; pass a free one with --port")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", help="ONNX model (default: demo/models/screenguard_demo.onnx)")
@@ -370,14 +521,27 @@ def main(argv=None) -> None:
     ap.add_argument("--threads", type=int, default=2, help="ONNX Runtime threads per frame")
     ap.add_argument("--concurrency", type=int, default=2, help="frames analysed at the same time (one per signed-in user)")
     ap.add_argument("--open", action="store_true", help="open the browser")
+    ap.add_argument("--check", action="store_true", help="test every part of the demo once and exit")
     args = ap.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):  # a Windows console may not encode every character we print
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="replace")
+            except (ValueError, OSError):
+                pass
 
     import uvicorn
 
     engine = Engine(find_model(args.model), args.ocr, args.nsfw, args.threads, args.concurrency)
+    if args.check:
+        raise SystemExit(0 if self_check(engine) else 1)
     print(f"[demo] model={engine.info['model']} ocr={engine.info['ocr']} nsfw={engine.info['nsfw_expert']} explain={engine.info['explain']}")
     if engine.info["ocr"] == "none":
         print("[demo] Tesseract not found: the page will fall back to accessibility (DOM) text.")
+    port = pick_port(args.host, args.port)
+    if port != args.port:
+        print(f"[demo] port {args.port} is busy, using {port}")
+    args.port = port
     url = f"http://{'localhost' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}"
     print(f"[demo] open {url} in Chrome or Edge")
     if args.host in ("0.0.0.0", "::"):

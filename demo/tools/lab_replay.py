@@ -207,9 +207,9 @@ def main(argv=None):
     print(markdown(summary, model, a.decision))
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(a.out).write_text(json.dumps({"model": model, "decision": a.decision, "summary": summary, "rows": rows}, indent=1))
+        Path(a.out).write_text(json.dumps({"model": model, "decision": a.decision, "summary": summary, "rows": rows}, indent=1), encoding="utf-8")
     if a.markdown:
-        Path(a.markdown).write_text(markdown(summary, model, a.decision))
+        Path(a.markdown).write_text(markdown(summary, model, a.decision), encoding="utf-8")
 
 
 if __name__ == "__main__":

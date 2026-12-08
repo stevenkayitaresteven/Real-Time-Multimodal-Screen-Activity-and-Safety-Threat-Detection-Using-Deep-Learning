@@ -35,7 +35,7 @@ OUT = HERE / "KDU_Poster_ScreenGuard.pptx"
 PERSON = {"leader": "Group Leader", "course": "Course", "department": "Department", "professor": "Course Professor",
           "category": "Innovative Solutions: Business, Industry and Social Impact"}
 if (ASSETS / "personal.json").exists():
-    PERSON.update(json.loads((ASSETS / "personal.json").read_text()))
+    PERSON.update(json.loads((ASSETS / "personal.json").read_text(encoding="utf-8")))
 
 TITLE = ["Real-Time Multimodal Screen Activity and", "Safety Threat Detection Using Deep Learning"]
 
@@ -200,7 +200,7 @@ def chart_frame(chart, title, size=14):
 
 
 def ablation_chart(slide, x, y, w, h):
-    abl = json.loads((ROOT / "docs/results/ablations.json").read_text())
+    abl = json.loads((ROOT / "docs/results/ablations.json").read_text(encoding="utf-8"))
     rows = [("Image only", "image_only"), ("Text only", "text_only"), ("Concat", "concat_fusion"), ("Gated", "gated_fusion"),
             ("Attention", "attention (main config)")]
     cd = CategoryChartData()
@@ -232,7 +232,7 @@ def noise_chart(slide, x, y, w, h):
              ("20 %", "test_main_ocr_noise_20%.json")]
     act, thr = [], []
     for _, f in files:
-        m = json.loads((res / f).read_text())["model"]
+        m = json.loads((res / f).read_text(encoding="utf-8"))["model"]
         act.append(round(m["activity"]["accuracy"], 3))
         thr.append(round(m["threat"]["macro_f1"], 3))
     cd = CategoryChartData()

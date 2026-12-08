@@ -37,3 +37,18 @@ def test_occlusion_finds_passage_and_words():
 def test_occlusion_without_text():
     r = text_occlusion(toy_logits, np.zeros((3, 4, 4), np.float32), "  \n ", encode)
     assert r["passage"] == "" and r["words"] == [] and r["variants"] == 1
+
+
+def test_visual_occlusion_finds_the_tile():
+    """Class 1 depends on the bright top-left tile only; hiding that tile is the only thing that lowers it."""
+    from screenguard.explain.occlusion import visual_occlusion
+
+    def logits(images, ids):
+        s = images[:, :, :10, :10].mean(axis=(1, 2, 3))
+        return np.stack([np.zeros_like(s), 4 * s], axis=1)
+
+    x = np.zeros((3, 50, 80), np.float32)
+    x[:, :10, :10] = 1.0
+    r = visual_occlusion(logits, x, np.zeros(16, np.int64), grid=(5, 8))
+    assert r["target"] == 1 and r["variants"] == 41 and r["drop"].shape == (5, 8)
+    assert r["drop"][0, 0] > 0.4 and r["drop"].sum() == r["drop"][0, 0]

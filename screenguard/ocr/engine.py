@@ -18,9 +18,12 @@ import io
 import os
 import shutil
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -60,6 +63,36 @@ class NullOCR(OCREngine):
         return OCRResult("", engine=self.name)
 
 
+def find_tesseract() -> Optional[str]:
+    """The Tesseract executable: ``$TESSERACT_CMD``, then ``PATH``, then the usual install folders.
+
+    The Windows installer (UB-Mannheim build, also what ``winget install UB-Mannheim.TesseractOCR`` installs) does
+    not add itself to ``PATH``, and a Homebrew install on Apple silicon lives in ``/opt/homebrew/bin``, which apps
+    started outside a login shell may not have on ``PATH``."""
+    env = os.environ.get("TESSERACT_CMD")
+    if env and Path(env).is_file():
+        return env
+    found = shutil.which("tesseract")
+    if found:
+        return found
+    candidates = []
+    if os.name == "nt":
+        for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            base = os.environ.get(var)
+            if base:
+                candidates += [Path(base) / "Tesseract-OCR" / "tesseract.exe",
+                               Path(base) / "Programs" / "Tesseract-OCR" / "tesseract.exe"]
+        candidates.append(Path.home() / "scoop" / "shims" / "tesseract.exe")
+        candidates.append(Path(os.environ.get("ChocolateyInstall", r"C:\ProgramData\chocolatey")) / "bin" / "tesseract.exe")
+    else:
+        candidates += [Path(d) / "tesseract" for d in ("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin",
+                                                      "/snap/bin", str(Path.home() / ".local" / "bin"))]
+    for c in candidates:
+        if c.is_file():
+            return str(c)
+    return None
+
+
 class TesseractOCR(OCREngine):
     name = "tesseract"
 
@@ -70,8 +103,11 @@ class TesseractOCR(OCREngine):
         # parallel workers; one thread per call is faster overall in that setting.
         self.env = {**os.environ, "OMP_THREAD_LIMIT": str(threads)}
         self.target_height, self.max_upscale = target_height, max_upscale
-        self.cmd = cmd or shutil.which("tesseract")
+        self.cmd = cmd or find_tesseract()
         self.timeout_s = timeout_s
+        self._via_file = False  # set when this Tesseract cannot read images from stdin
+        # no console window per call when the server runs without one (Windows)
+        self._flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
     @property
     def available(self) -> bool:
@@ -86,6 +122,50 @@ class TesseractOCR(OCREngine):
             g = g.resize((int(g.width * scale), int(g.height * scale)), Image.BICUBIC)
         return g, scale
 
+    def _run(self, png: bytes) -> subprocess.CompletedProcess:
+        """Tesseract with TSV output. Images go through stdin; if this build cannot read stdin (seen with some
+        older Windows builds), through a temporary file that is deleted right after."""
+        args = ["-l", self.lang, "--psm", str(self.psm), "tsv"]
+        if not self._via_file:
+            proc = subprocess.run([self.cmd, "stdin", "stdout", *args], input=png, capture_output=True,
+                                  timeout=self.timeout_s, env=self.env, creationflags=self._flags)
+            if proc.returncode == 0:
+                return proc
+            alt = self._run_file(png, args)
+            if alt.returncode == 0:
+                self._via_file = True
+            return alt
+        return self._run_file(png, args)
+
+    def _run_file(self, png: bytes, args: List[str]) -> subprocess.CompletedProcess:
+        fd, path = tempfile.mkstemp(suffix=".png", prefix="sg-ocr-")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(png)
+            return subprocess.run([self.cmd, path, "stdout", *args], capture_output=True, timeout=self.timeout_s,
+                                  env=self.env, creationflags=self._flags)
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+    def check(self) -> Optional[str]:
+        """Run Tesseract once on a small image. Returns ``None`` when it works, else what went wrong."""
+        if not self.available:
+            return "tesseract not found"
+        img = Image.new("L", (160, 48), 255)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        try:
+            proc = self._run(buf.getvalue())
+        except (OSError, subprocess.SubprocessError) as exc:
+            return f"{exc.__class__.__name__}: {exc}"
+        if proc.returncode != 0 or not proc.stdout.startswith(b"level"):
+            err = proc.stderr.decode("utf-8", errors="replace").strip().splitlines()
+            return (err[-1] if err else f"exit code {proc.returncode}")[:300]
+        return None
+
     def read(self, image: Image.Image) -> OCRResult:
         if not self.available:
             raise RuntimeError("tesseract binary not found; install it (e.g. `apt install tesseract-ocr`, "
@@ -95,8 +175,7 @@ class TesseractOCR(OCREngine):
         buf = io.BytesIO()
         g.save(buf, format="PNG")
         try:
-            proc = subprocess.run([self.cmd, "stdin", "stdout", "-l", self.lang, "--psm", str(self.psm), "tsv"],
-                                  input=buf.getvalue(), capture_output=True, timeout=self.timeout_s, env=self.env)
+            proc = self._run(buf.getvalue())
         except subprocess.TimeoutExpired:  # degrade gracefully: the visual pathway still works without text
             return OCRResult("", [], (time.perf_counter() - t0) * 1000, f"{self.name}:timeout")
         words: List[OCRWord] = []
@@ -125,10 +204,13 @@ def build_ocr(name: str = "auto", **kw) -> OCREngine:
         return NullOCR()
     if name in ("auto", "tesseract"):
         eng = TesseractOCR(**kw)
-        if eng.available:
+        problem = eng.check()
+        if problem is None:
             return eng
         if name == "tesseract":
-            raise RuntimeError("tesseract requested but not installed")
+            raise RuntimeError(f"tesseract requested but not usable: {problem}")
+        if eng.available:  # installed but broken (e.g. no 'eng' language data): say so instead of failing silently
+            print(f"[screenguard] Tesseract at {eng.cmd} does not work ({problem}); OCR is off", file=sys.stderr)
         return NullOCR()
     raise ValueError(f"Unknown OCR engine {name!r}")
 

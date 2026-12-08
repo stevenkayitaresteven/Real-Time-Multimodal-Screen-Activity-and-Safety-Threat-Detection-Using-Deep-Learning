@@ -60,7 +60,7 @@ def main() -> None:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     results_path = out / "ablations.json"
-    results = json.loads(results_path.read_text()) if results_path.exists() else {}
+    results = json.loads(results_path.read_text(encoding="utf-8")) if results_path.exists() else {}
     for name, overrides in VARIANTS.items():
         if a.only and slug(name) not in a.only:
             continue
@@ -82,12 +82,12 @@ def main() -> None:
             rep = evaluate_checkpoint(str(ckpt), manifests, **kw)
             entry["conditions"][cond] = summary_row(name, rep)
             entry.setdefault("full", {})[cond] = rep
-        train_meta = json.loads((run_dir / "val_metrics.json").read_text())
+        train_meta = json.loads((run_dir / "val_metrics.json").read_text(encoding="utf-8"))
         entry["n_params"] = train_meta["n_params"]
         entry["train_time_s"] = train_meta["train_time_s"]
         entry["best_epoch"] = train_meta["best_epoch"]
         results[name] = entry
-        results_path.write_text(json.dumps(results, indent=2))
+        results_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
         print(f"== {name}: {entry['conditions']['clean']}", flush=True)
 
     rows = []
@@ -103,7 +103,7 @@ def main() -> None:
             "hybrid_threat_f1": c["clean"].get("hybrid_threat_f1"),
         })
     md = rows_to_markdown(rows)
-    (out / "ablations.md").write_text(md + "\n")
+    (out / "ablations.md").write_text(md + "\n", encoding="utf-8")
     print(md)
 
 

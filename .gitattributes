@@ -1,0 +1,5 @@
+# Windows batch files keep CRLF line endings everywhere (git clone and GitHub's ZIP download):
+# with LF only, cmd.exe can mis-read labels and jumps.
+*.bat -text
+# Shell scripts keep LF, also when checked out on Windows with core.autocrlf.
+*.sh text eol=lf
