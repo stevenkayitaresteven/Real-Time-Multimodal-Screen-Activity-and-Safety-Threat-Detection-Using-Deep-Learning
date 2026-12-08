@@ -82,7 +82,8 @@ def evaluate(model_path: str, manifest: str, threads: int = 2) -> dict:
         out["per_scenario"] = {s: {"expected": f"{xs[0]['activity']} / {xs[0]['threat']}",
                                    "activity_acc": float(np.mean([x["activity"] == x["pred_activity"] for x in xs])),
                                    "threat_acc": float(np.mean([x["threat"] == x["pred_threat"] for x in xs])),
-                                   "predicted": dict(Counter(f"{x['pred_activity']} / {x['pred_threat']}" for x in xs).most_common(2))}
+                                   "predicted": dict(Counter(f"{x['pred_activity']} / {x['pred_threat']}" for x in xs).most_common()),
+                                   "predicted_threat": dict(Counter(x["pred_threat"] for x in xs).most_common())}
                                for s, xs in per.items()}
     return out
 
