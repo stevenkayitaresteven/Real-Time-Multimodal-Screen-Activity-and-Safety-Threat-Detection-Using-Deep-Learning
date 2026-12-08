@@ -1,6 +1,6 @@
 // "Aurora" virtual desktop: menubar, dock and a small window manager (one window per app).
 import { icon } from './icons.js';
-import { $, $$, el, esc, clamp } from './util.js';
+import { $, $$, el, esc, clamp, avatar } from './util.js';
 
 export const APPS = {};
 
@@ -22,7 +22,7 @@ export class DesktopOS {
       <div class="menubar">
         <div class="mb-left"><span class="mb-logo">${icon('sparkles', 15)}</span><b class="mb-app">Finder</b>
           ${MENUS.map((m) => `<span class="mb-menu">${m}</span>`).join('')}</div>
-        <div class="mb-right"><span class="mb-ic">${icon('wifi', 15)}</span><span class="mb-ic">${icon('volume-2', 15)}</span>
+        <div class="mb-right"><span class="mb-user" hidden></span><span class="mb-ic">${icon('wifi', 15)}</span><span class="mb-ic">${icon('volume-2', 15)}</span>
           <span class="mb-ic mb-batt">${icon('battery-full', 17)} 86%</span><span class="mb-clock"></span></div>
       </div>
       <div class="desk-icons"></div>
@@ -46,6 +46,28 @@ export class DesktopOS {
     const d = new Date();
     const t = this.fixedClock || `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}  ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
     $('.mb-clock', this.root).textContent = t;
+  }
+
+  /** Show who is signed in to this desktop (two-person lab). */
+  setUser(user) {
+    const u = $('.mb-user', this.root);
+    u.hidden = !user;
+    if (user) u.innerHTML = `${avatar(user.name, 18)}<b>${esc(user.name)}</b>`;
+  }
+
+  /** A notification banner in the top-right corner of the desktop. It is part of the screen, so ScreenGuard sees it. */
+  notify({ app, title, text = '', onClick, timeout = 6500 }) {
+    let stack = $('.notif-stack', this.root);
+    if (!stack) { stack = el('<div class="notif-stack"></div>'); this.root.appendChild(stack); }
+    const def = APPS[app] || { name: 'Aurora', icon: 'bell', grad: ['#64748b', '#94a3b8'] };
+    const n = el(`<div class="notif" role="status"><span class="app-icon notif-ic" style="--g1:${def.grad[0]};--g2:${def.grad[1]}">${icon(def.icon, 17)}</span>
+      <div class="notif-t"><div><b>${esc(def.name)}</b><small>now</small></div><strong>${esc(title)}</strong><p>${esc(text)}</p></div></div>`);
+    const close = () => { if (!n.isConnected) return; n.classList.add('out'); setTimeout(() => { n.remove(); this.emit('change', { type: 'notify', app }); }, 280); };
+    n.addEventListener('click', () => { close(); onClick?.(); });
+    stack.prepend(n);
+    while (stack.children.length > 3) stack.lastChild.remove();
+    setTimeout(close, timeout);
+    this.emit('change', { type: 'notify', app });
   }
 
   setWallpaper(name) {

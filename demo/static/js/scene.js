@@ -10,11 +10,14 @@ export function installSceneAPI(os) {
     apps: Object.keys(APPS),
     os,
     /**
-     * Lay out a complete desktop. spec = {wallpaper, clock, apps: [{id, state, geom:{x,y,w,h}, max, minimized}], focus}
+     * Lay out a complete desktop. spec = {wallpaper, clock, apps: [{id, state, geom:{x,y,w,h}, max, minimized}], focus,
+     * user: {name} (signed-in person in the menu bar), notify: [{app, title, text}] (notification banners)}.
      * Apps are opened in the given order (back to front); ``focus`` is raised last.
      */
     async scene(spec) {
       os.closeAll();
+      os.root.querySelectorAll('.notif-stack').forEach((n) => n.remove());
+      os.setUser(spec.user || null);
       if (spec.wallpaper) os.setWallpaper(spec.wallpaper);
       if (spec.clock) os.setClock(spec.clock);
       for (const a of spec.apps || []) {
@@ -22,6 +25,7 @@ export function installSceneAPI(os) {
         if (a.minimized) os.minimize(a.id);
       }
       if (spec.focus) os.focus(spec.focus);
+      for (const n of spec.notify || []) os.notify({ ...n, timeout: 1e9 });
       if (spec.videoT != null) os.get('video')?.freeze?.(spec.videoT);
       if (spec.scroll) for (const [sel, y] of Object.entries(spec.scroll)) { const n = $(sel, os.root); if (n) n.scrollTop = y; }
       await document.fonts.ready;

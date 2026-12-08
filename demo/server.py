@@ -9,7 +9,11 @@ JPEG frames over a WebSocket. Each frame goes through exactly the deployment pip
 rules + URL lookalike analysis -> decision fusion -> EMA smoothing and alert hysteresis. NSFW verdicts come from
 the optional NudeNet expert (``pip install nudenet``) because the network's NSFW head needs a licensed dataset.
 
-Nothing is written to disk: frames live in memory for one analysis step.
+Two-user lab: every window signs in with a name, and Chatter and Mailbox then deliver messages between people
+through ``/ws/net`` (see ``demo/relay.py``). Each window runs its own ScreenGuard session, so the receiver's
+screen is analysed exactly as any other screen. To use two computers, start the server with ``--host 0.0.0.0``.
+
+Nothing is written to disk: frames live in memory for one analysis step, messages for the life of the process.
 """
 from __future__ import annotations
 
@@ -19,6 +23,7 @@ import base64
 import io
 import json
 import os
+import socket
 import sys
 import threading
 import time
@@ -28,6 +33,7 @@ from typing import Dict, Optional
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
+sys.path.insert(0, str(ROOT))
 
 import numpy as np  # noqa: E402
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect  # noqa: E402  (module level: annotations are resolved here)
@@ -35,7 +41,10 @@ from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from screenguard.data.preprocess import letterbox  # noqa: E402
+from relay import Relay  # noqa: E402
+from screenguard.analysis.decision import MODES  # noqa: E402
+from screenguard.data.preprocess import letterbox, preprocess  # noqa: E402
+from screenguard.explain.occlusion import text_occlusion  # noqa: E402
 from screenguard.nsfw_expert import load_nsfw_expert  # noqa: E402
 from screenguard.ocr.engine import build_ocr  # noqa: E402
 from screenguard.realtime.backends import load_backend  # noqa: E402
@@ -69,18 +78,21 @@ def decode_data_url(s: str) -> Image.Image:
 class Engine:
     """Shared, thread-safe model resources (ONNX session, OCR engine, NSFW expert)."""
 
-    def __init__(self, model: Path, ocr: str = "auto", nsfw: str = "auto", threads: int = 2):
+    def __init__(self, model: Path, ocr: str = "auto", nsfw: str = "auto", threads: int = 2, concurrency: int = 2):
         self.model_path = model
         self.backend = load_backend(str(model), threads=threads)
         self.ocr = build_ocr(ocr)
         self.nsfw = load_nsfw_expert(nsfw)
-        self.lock = threading.Lock()  # one frame through the model at a time keeps latency predictable on CPU
+        # A few frames at once (OCR is a subprocess and ONNX Runtime sessions are thread-safe), so two signed-in
+        # users do not wait for each other; more than that only adds latency on a small CPU.
+        self.slots = threading.BoundedSemaphore(max(1, concurrency))
+        self.explain_lock = threading.Lock()  # Grad-CAM hooks a shared PyTorch model
         meta = self.backend.meta
         self.info = {
             "model": model.name, "backend": meta.get("backend"), "vision": meta.get("vision"), "fusion": meta.get("fusion"),
             "img_size": meta.get("img_size"), "tasks": meta.get("tasks"), "tasks_trained": meta.get("tasks_trained"),
             "params": meta.get("params", 1_280_000), "ocr": self.ocr.name, "nsfw_expert": getattr(self.nsfw, "name", None),
-            "trained_on": meta.get("trained_on"),
+            "trained_on": meta.get("trained_on"), "decision_modes": list(MODES),
         }
         self.explainer = self._load_explainer(model)
         self.info["explain"] = self.explainer is not None
@@ -111,22 +123,33 @@ class Session:
                                        nsfw_expert=engine.nsfw)
         self.last_image: Optional[Image.Image] = None
         self.last_text = ""
+        self.last_attributed: Optional[str] = None
         self.stats = {"frames": 0, "analyzed": 0, "agree": 0, "judged": 0}
 
     def reset(self) -> None:
         self.analyzer = ScreenAnalyzer(self.engine.backend, self.engine.ocr, self.analyzer.cfg, nsfw_expert=self.engine.nsfw)
+        self.last_attributed = None
+
+    def set_decision(self, mode: str) -> Dict:
+        """Switch where the threat verdict comes from: the network alone, the rules alone, or both (hybrid)."""
+        if mode not in MODES:
+            return {"type": "error", "message": f"decision must be one of {', '.join(MODES)}"}
+        self.analyzer.cfg.decision = mode
+        self.reset()  # start the temporal state afresh so the next verdict comes only from the new source
+        return {"type": "mode", "decision": mode}
 
     def process(self, msg: Dict) -> Dict:
         t0 = time.perf_counter()
         img = decode_data_url(msg["image"])
         decode_ms = (time.perf_counter() - t0) * 1000
         text = msg.get("dom_text") if msg.get("text_source") == "dom" else None
-        with self.engine.lock:
+        with self.engine.slots:
             res = self.analyzer.analyze(img, text=text)
         res["latency_ms"]["decode"] = round(decode_ms, 2)
         self.stats["frames"] += 1
         out = {k: v for k, v in res.items() if not k.startswith("_")}
         out["type"] = "result"
+        out["decision"] = self.analyzer.cfg.decision
         out["id"] = msg.get("id")
         out["client_ts"] = msg.get("ts")
         out["frame_size"] = [img.width, img.height]
@@ -144,13 +167,38 @@ class Session:
         out["server_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         return out
 
+    def attribute(self, frame_id=None, min_p: float = 0.5) -> Optional[Dict]:
+        """Which on-screen text made the *network* suspect a threat (occlusion, see screenguard/explain/occlusion.py).
+
+        Runs only when the network on its own gives a threat class at least ``min_p`` and the screen text changed
+        since the last explanation. The rules are not involved, so this shows what the trained model learned.
+        """
+        raw = getattr(self.analyzer, "_raw", None)
+        if not raw or not raw.get("text"):
+            return None
+        classes = self.engine.backend.meta["tasks"]["threat"]
+        p = raw["p_threat_model"]
+        k = 1 + int(np.argmax(p[1:]))
+        if p[k] < min_p or raw["text"] == self.last_attributed:
+            return None
+        self.last_attributed = raw["text"]
+        backend, temp = self.engine.backend, self.analyzer.temps.get("threat", 1.0)
+        x = preprocess(raw["image"], tuple(backend.meta["img_size"]))
+        t0 = time.perf_counter()
+        with self.engine.slots:
+            r = text_occlusion(lambda X, I: backend.infer(X.astype(np.float32), I)["threat"] / temp, x, raw["text"],
+                               self.analyzer.tok.encode, target=k)
+        return {"type": "attribution", "id": frame_id, "task": "threat", "label": classes[k], "p": round(r["p"], 4),
+                "passage": r["passage"], "p_passage": None if r["p_passage"] is None else round(r["p_passage"], 4),
+                "words": r["words"], "variants": r["variants"], "ms": round((time.perf_counter() - t0) * 1000, 1)}
+
     def explain(self, task: str = "threat") -> Dict:
         if self.engine.explainer is None or self.last_image is None:
             return {"type": "explain", "error": "Explanations need demo/models/*.pt and PyTorch."}
         from screenguard.explain.gradcam import explain
 
         model, cfg = self.engine.explainer
-        with self.engine.lock:
+        with self.engine.explain_lock:
             r = explain(model, self.last_image, self.last_text, tuple(cfg.data.img_size), cfg.data.max_text_len, task=task)
         over = r["overlay"]
         over.thumbnail((960, 960))
@@ -159,9 +207,10 @@ class Session:
                 "top_words": r.get("top_words", [])}
 
 
-def create_app(engine: Engine) -> FastAPI:
+def create_app(engine: Engine, relay: Optional[Relay] = None) -> FastAPI:
     app = FastAPI(title="ScreenGuard Live Lab")
     static = ROOT / "static"
+    relay = relay or Relay()
 
     @app.get("/")
     def index():
@@ -200,6 +249,10 @@ def create_app(engine: Engine) -> FastAPI:
                     out = await asyncio.to_thread(session.process, msg)
                     out["dropped"] = dropped
                     await sock.send_text(json.dumps(out))
+                    if out.get("analyzed"):  # explain the network's suspicion right after the verdict
+                        att = await asyncio.to_thread(session.attribute, out["id"])
+                        if att:
+                            await sock.send_text(json.dumps(att))
                 except Exception as exc:  # keep the session alive on a bad frame
                     await sock.send_text(json.dumps({"type": "error", "message": str(exc)}))
 
@@ -215,6 +268,8 @@ def create_app(engine: Engine) -> FastAPI:
                     wake.set()
                 elif kind == "reset":
                     session.reset()
+                elif kind == "mode":
+                    await sock.send_text(json.dumps(session.set_decision(str(msg.get("decision")))))
                 elif kind == "explain":
                     await sock.send_text(json.dumps(await asyncio.to_thread(session.explain, msg.get("task", "threat"))))
         except WebSocketDisconnect:
@@ -224,8 +279,25 @@ def create_app(engine: Engine) -> FastAPI:
             wake.set()
             task.cancel()
 
+    @app.websocket("/ws/net")
+    async def net(sock: WebSocket):
+        await sock.accept()
+        await relay.serve(sock)
+
     app.mount("/", StaticFiles(directory=static), name="static")
     return app
+
+
+def lan_ip() -> str:
+    """This machine's address on the local network (no packet is sent)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))
+        return s.getsockname()[0]
+    except OSError:
+        return "<this-computer's-IP>"
+    finally:
+        s.close()
 
 
 def main(argv=None) -> None:
@@ -235,18 +307,22 @@ def main(argv=None) -> None:
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--ocr", default="auto", choices=["auto", "tesseract", "none"])
     ap.add_argument("--nsfw", default="auto", choices=["auto", "nudenet", "none"])
-    ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--threads", type=int, default=2, help="ONNX Runtime threads per frame")
+    ap.add_argument("--concurrency", type=int, default=2, help="frames analysed at the same time (one per signed-in user)")
     ap.add_argument("--open", action="store_true", help="open the browser")
     args = ap.parse_args(argv)
 
     import uvicorn
 
-    engine = Engine(find_model(args.model), args.ocr, args.nsfw, args.threads)
+    engine = Engine(find_model(args.model), args.ocr, args.nsfw, args.threads, args.concurrency)
     print(f"[demo] model={engine.info['model']} ocr={engine.info['ocr']} nsfw={engine.info['nsfw_expert']} explain={engine.info['explain']}")
     if engine.info["ocr"] == "none":
         print("[demo] Tesseract not found: the page will fall back to accessibility (DOM) text.")
-    url = f"http://{args.host}:{args.port}"
+    url = f"http://{'localhost' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}"
     print(f"[demo] open {url} in Chrome or Edge")
+    if args.host in ("0.0.0.0", "::"):
+        print(f"[demo] other computers on your network: http://{lan_ip()}:{args.port} "
+              "(they use DOM snapshots: browsers allow tab capture only on localhost or HTTPS)")
     if args.open:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     os.environ.setdefault("OMP_NUM_THREADS", str(args.threads))

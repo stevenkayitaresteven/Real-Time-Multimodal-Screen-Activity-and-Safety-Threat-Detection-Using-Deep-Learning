@@ -41,7 +41,9 @@ registerApp({
     };
 
     function go(u) {
-      const tab = (os.resolveUrl && os.resolveUrl(u)) || { title: `${u} - Seekr Search`, url: `https://www.seekr.com/search?q=${encodeURIComponent(u)}`,
+      const looksLikeUrl = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(:\d+)?([/?#]\S*)?$/i.test(u);
+      const full = /^https?:\/\//i.test(u) ? u : `http://${u}`;
+      const tab = (os.resolveUrl && os.resolveUrl(u)) || (looksLikeUrl && { title: domainOf(full), url: full, page: { kind: 'offline', url: full, domain: domainOf(full) } }) || { title: `${u} - Seekr Search`, url: `https://www.seekr.com/search?q=${encodeURIComponent(u)}`,
         page: { kind: 'search', query: u, results: [{ title: `${u} — Openpedia`, url: `https://en.openpedia.org/wiki/${u.replace(/\s+/g, '_')}`, snippet: `Overview of ${u}, its history and applications.` }] } };
       state.tabs[state.active] = { ...tab };
       if (tab.download) inst.setDownload(tab.download);

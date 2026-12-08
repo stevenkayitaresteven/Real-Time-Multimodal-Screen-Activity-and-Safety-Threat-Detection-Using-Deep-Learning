@@ -1,4 +1,4 @@
-"""Live Lab demo server: info, stateless analysis and the WebSocket frame protocol."""
+"""Live Lab demo server: info, stateless analysis, the WebSocket frame protocol and the two-user message relay."""
 import base64
 import importlib.util
 import io
@@ -35,7 +35,19 @@ def data_url(color="white", text="Sign in to PayPal  https://paypa1-secure-login
 def client(tiny_checkpoint):
     srv = load_server()
     engine = srv.Engine(Path(tiny_checkpoint), ocr="none", nsfw="none", threads=1)
-    return TestClient(srv.create_app(engine))
+    # One event loop for every connection, as under uvicorn: the relay writes to the recipient's socket from the
+    # sender's handler, which is only safe when both run on the same loop.
+    with TestClient(srv.create_app(engine)) as c:
+        yield c
+
+
+def receive(ws, *types):
+    """Next message of one of ``types``; word attributions may follow any analysed frame and are skipped."""
+    while True:
+        m = ws.receive_json()
+        if m["type"] in types:
+            return m
+        assert m["type"] == "attribution", m
 
 
 def test_info_and_index(client):
@@ -61,12 +73,75 @@ def test_websocket_protocol(client):
         assert hello["type"] == "hello" and "model" in hello
         img = data_url("white", "hello")
         ws.send_json({"type": "frame", "id": 1, "ts": 0, "image": img, "focused_app": "email", "text_source": "dom", "dom_text": "Inbox  Compose"})
-        r1 = ws.receive_json()
-        assert r1["type"] == "result" and r1["id"] == 1 and r1["analyzed"]
+        r1 = receive(ws, "result")
+        assert r1["id"] == 1 and r1["analyzed"]
         ws.send_json({"type": "frame", "id": 2, "ts": 0, "image": img, "focused_app": "email", "text_source": "dom", "dom_text": "Inbox  Compose"})
-        r2 = ws.receive_json()
+        r2 = receive(ws, "result")
         assert r2["id"] == 2 and not r2["analyzed"]  # identical frame: skipped by the change detector
         assert r2["stats"]["frames"] == 2 and r2["stats"]["judged"] == 2
         ws.send_json({"type": "explain", "task": "activity"})
-        ex = ws.receive_json()
+        ex = receive(ws, "explain")
         assert ex["type"] == "explain" and ("overlay" in ex or "error" in ex)
+
+
+def test_decision_mode_switch(client):
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["type"] == "hello"
+        ws.send_json({"type": "mode", "decision": "model"})
+        assert ws.receive_json() == {"type": "mode", "decision": "model"}
+        ws.send_json({"type": "frame", "id": 1, "ts": 0, "image": data_url(), "text_source": "dom",
+                      "dom_text": "Your account is suspended. Verify at https://paypa1-secure-login.xyz/verify"})
+        r = receive(ws, "result")
+        assert r["decision"] == "model"
+        # network-only: the verdict is exactly the network's (calibrated) distribution, rule evidence is ignored
+        assert r["threat"]["rule_evidence"] and r["threat"]["probs"] == pytest.approx(r["threat"]["model_probs"], abs=2e-3)
+        ws.send_json({"type": "mode", "decision": "telepathy"})
+        assert receive(ws, "error", "mode")["type"] == "error"
+
+
+def test_relay_chat_and_mail_between_two_users(client):
+    with client.websocket_connect("/ws/net") as a, client.websocket_connect("/ws/net") as b:
+        a.send_json({"type": "chat", "to": "x", "text": "hi"})
+        assert a.receive_json()["type"] == "error"  # must sign in first
+        a.send_json({"type": "join", "name": "Alex Morgan"})
+        wa = a.receive_json()
+        assert wa["type"] == "welcome" and wa["me"]["email"] == "alex.morgan@aurora.mail"
+        assert a.receive_json()["type"] == "presence"
+        b.send_json({"type": "join", "name": "Sam Lee"})
+        wb = b.receive_json()
+        assert {u["handle"] for u in wb["users"]} >= {"alex.morgan", "sam.lee"}
+        assert all(u["online"] for u in wb["users"] if u["handle"] in ("alex.morgan", "sam.lee"))
+        assert a.receive_json()["type"] == "presence" and b.receive_json()["type"] == "presence"
+
+        a.send_json({"type": "chat", "to": "sam.lee", "text": "Your parcel is on hold, pay at dhl-redelivery.top\u0007",
+                     "attachment": {"name": "label.pdf.exe", "size": "88 KB"}})
+        got_b, got_a = b.receive_json(), a.receive_json()
+        assert got_b == got_a and got_b["type"] == "chat"
+        m = got_b["msg"]
+        assert m["from"] == "alex.morgan" and m["to"] == "sam.lee" and m["attachment"]["name"] == "label.pdf.exe"
+        assert m["text"].endswith(".top")  # control characters are stripped
+
+        b.send_json({"type": "mail", "to": "Alex.Morgan@aurora.mail", "subject": "Re: parcel", "body": "Is this real?\nThanks"})
+        mail = a.receive_json()
+        assert mail["type"] == "mail" and mail["msg"]["subject"] == "Re: parcel" and "\n" in mail["msg"]["body"]
+        assert b.receive_json()["msg"]["id"] == mail["msg"]["id"]
+
+        b.send_json({"type": "typing", "to": "alex.morgan"})
+        assert a.receive_json() == {"type": "typing", "from": "sam.lee"}
+        b.send_json({"type": "chat", "to": "nobody", "text": "hello"})
+        assert b.receive_json()["type"] == "error"
+
+    with client.websocket_connect("/ws/net") as c:  # history survives a reconnect
+        c.send_json({"type": "join", "name": "Sam Lee"})
+        w = c.receive_json()
+        assert [m["kind"] for m in w["history"]][-2:] == ["chat", "mail"]
+        assert {u["handle"]: u["online"] for u in w["users"]}["alex.morgan"] is False
+
+
+def test_relay_rejects_bad_names():
+    srv = load_server()
+    r = srv.Relay()
+    with pytest.raises(ValueError):
+        r.join("  \u200b ")
+    assert r.join("Zoë  Adébáyọ̀")["handle"] == "zoe.adebayo"
+    assert len(r.join("x" * 500)["name"]) == 40
