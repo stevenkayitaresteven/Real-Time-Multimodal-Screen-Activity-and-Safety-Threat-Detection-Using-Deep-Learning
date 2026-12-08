@@ -1,0 +1,9 @@
+# ScreenGuard Live Lab: python demo/server.py
+fastapi>=0.110
+uvicorn[standard]>=0.29      # includes the WebSocket implementation
+onnxruntime>=1.17
+pillow>=10.1
+numpy>=1.24
+# Optional NSFW expert (safe / suggestive / explicit). Review the NudeNet license for your use case.
+# nudenet>=3.4
+# Optional, only to regenerate the adaptation dataset: playwright (with a Chromium build) and Tesseract.

@@ -21,7 +21,9 @@ vision = ["torchvision>=0.16"]
 deploy = ["onnx>=1.15", "onnxruntime>=1.17"]
 capture = ["mss>=9.0", "opencv-python>=4.8"]
 timm = ["timm>=0.9"]
-dev = ["pytest>=7"]
+demo = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "onnxruntime>=1.17"]
+nsfw = ["nudenet>=3.4"]  # optional NSFW expert; review its license for your use
+dev = ["pytest>=7", "httpx>=0.27"]
 all = ["torchvision>=0.16", "onnx>=1.15", "onnxruntime>=1.17", "mss>=9.0", "opencv-python>=4.8", "pytest>=7"]
 
 [project.scripts]

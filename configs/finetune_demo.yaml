@@ -1,0 +1,40 @@
+# Domain adaptation to the ScreenGuard Live Lab desktop (demo/).
+# The synthetic PIL screens the base model was trained on look different from the browser-rendered Aurora desktop,
+# so the OCR-finetuned model is adapted on real Chromium renders of randomised Aurora scenes (demo/tools/render_dataset.py),
+# mixed with the original synthetic data so it keeps working on the original distribution.
+# The hand-written demo scenarios (demo/static/js/content.js) are never used for training: they are the held-out test.
+data:
+  train_manifests: [data/demo/train/manifest.jsonl, data/synth/train_hires/ft_train.jsonl, data/synth/train/manifest_4k.jsonl]
+  val_manifests: [data/demo/val/manifest.jsonl, data/synth/train_hires/ft_val.jsonl]
+  test_manifests: [data/demo/test_curated/manifest.jsonl]
+  img_size: [144, 256]
+  max_text_len: 1024
+  text_field: ocr_text
+  ocr_noise_p: 0.03
+  preload: true
+  augment: true
+model:
+  vision: tiny_cnn
+  dim: 128
+  text_depth: 2
+  text_heads: 4
+  text_downsample: 8
+  text_stem: ngram
+  fusion: attention
+  fusion_depth: 2
+  fusion_heads: 4
+  modalities: [image, text]
+  dropout: 0.1
+  modality_dropout: 0.15
+train:
+  init_checkpoint: runs/ocr_finetune/best.pt
+  epochs: 6
+  batch_size: 64
+  lr: 0.0005
+  warmup_frac: 0.1
+  weight_decay: 0.05
+  label_smoothing: 0.05
+  task_weighting: uncertainty
+  out_dir: runs/demo_finetune
+  early_stop_patience: 2
+  log_every: 0
