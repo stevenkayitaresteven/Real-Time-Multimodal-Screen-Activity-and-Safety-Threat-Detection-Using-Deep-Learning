@@ -27,12 +27,66 @@ Nothing is faked. The labels, scores, alerts, OCR text and latencies in the pane
 
 ## Run it
 
-```bash
-pip install -e ".[demo]"                # fastapi, uvicorn, onnxruntime
-sudo apt-get install tesseract-ocr      # OCR (macOS: brew install tesseract)
-pip install nudenet                     # optional: enables the NSFW card
-python demo/server.py --open            # http://127.0.0.1:8000
+Two commands on any computer: one installs, one starts. Run them in a terminal, in the project folder. On Windows you can also double-click the two files.
+
+**Windows** (Command Prompt or PowerShell)
+
+```bat
+demo\install.bat
+demo\start.bat
 ```
+
+**macOS and Linux** (Terminal)
+
+```bash
+sh demo/install.sh
+sh demo/start.sh
+```
+
+The first install downloads about 150 MB. With NudeNet's optional NSFW detector it is about 220 MB. PyTorch is not needed: the network runs with ONNX Runtime. Both shortcuts run two Python scripts, which also work on their own: `python demo/install.py`, then `python demo/start.py`.
+
+**What the installer does.** It is safe to run again, and it reuses whatever is already installed.
+
+1. **Python.** It picks a 64-bit Python that has ready-made packages for your computer (see the table below). If the Python you ran it with is not one, it looks for another. If there is none, it offers to install Python 3.12 (winget on Windows, Homebrew on macOS).
+2. **A private environment.** It makes a virtual environment, so the system Python is never changed. On Windows it goes in `%USERPROFILE%\.screenguard\venv`, a short path, because Windows limits paths to 260 characters. On macOS and Linux it goes in `demo/.venv`.
+3. **The demo's packages.** It installs the packages in `demo/requirements.txt` (ONNX Runtime, FastAPI, Uvicorn, NumPy, Pillow). It also installs NudeNet if it can. Without NudeNet, the demo has no NSFW detection.
+4. **Tesseract OCR.** It looks for Tesseract where it is usually installed. If it is missing, the installer asks, then installs it with winget on Windows, Homebrew on macOS, or apt, dnf, pacman or zypper on Linux (through `sudo`, which asks for your password). Without Tesseract the demo still runs, but it reads the page's own text instead of reading the pixels.
+5. **A self-test.** It runs every part once with the shipped model and prints a report:
+
+```
+  Model          OK    screenguard_demo.onnx on ONNX Runtime 1.32.0, 9 ms per frame
+  Test message   OK    network: phishing 99% (a phishing message, so a threat is expected)
+  OCR            OK    Tesseract at /usr/bin/tesseract: read 23 words in 226 ms
+  NSFW expert    OK    nudenet-320n
+  Inside the AI  OK    attention read-out on ONNX Runtime
+  Why?           OK    occlusion map on ONNX Runtime
+```
+
+Installer options: `--yes` answers yes to every question, `--no-tesseract`, `--no-nsfw`, `--with-torch` adds PyTorch so that *Why?* uses Grad-CAM, `--python PATH` chooses the Python, and `--check` runs the self-test only.
+
+**What the start script does.** It starts the server on http://127.0.0.1:8000, or on the next free port if 8000 is taken. It waits until the server answers, then opens the page in Chrome or Edge, or in the default browser if neither is installed. Stop it with Ctrl+C. Any option goes on to the server, for example `demo\start.bat --model demo/models/screenguard_desktop.onnx` or `sh demo/start.sh --host 0.0.0.0`.
+
+**Where it runs.** For every combination below, the packages were resolved on PyPI. Each one has ready-made packages, so nothing is compiled. The demo itself was run on Linux with Python 3.11, 3.12 and 3.13, and with the oldest package versions that Python 3.9 and Intel Macs receive (ONNX Runtime 1.19 and 1.23).
+
+| | Python 3.9 | 3.10 | 3.11 | 3.12 | 3.13 | 3.14 |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Windows, Intel/AMD (x64) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Windows on ARM | – | – | ✓ | ✓ | ✓ | ✓ |
+| macOS, Apple silicon | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| macOS, Intel | ✓ | ✓ | ✓ | ✓ | ✓ | – |
+| Linux x86-64 and ARM64 (glibc) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+The installer knows these limits and picks a matching Python itself. The browser should be Chrome, Edge or another Chromium browser. Other browsers fall back to DOM snapshots.
+
+**If something goes wrong**
+
+- **"Python was not found" on Windows.** Install 64-bit Python 3.12 from [python.org](https://www.python.org/downloads/windows/) and tick *Add python.exe to PATH*. Or run `winget install -e --id Python.Python.3.12`. Then open a new terminal and run `demo\install.bat` again.
+- **Ubuntu or Debian says `ensurepip is not available`.** The installer works around this by downloading pip. If that is blocked too, run `sudo apt install python3-venv` and run the installer again.
+- **Packages fail to download.** Check the internet connection, and the proxy settings on a company network (pip reads `HTTPS_PROXY`). On a Python newer than those in the table, install Python 3.12 and run `python demo/install.py --python <path to python3.12>`.
+- **Tesseract is installed but not found.** Open a new terminal. If it is still not found, set `TESSERACT_CMD` to the full path of `tesseract` (`tesseract.exe` on Windows) before starting.
+- **Files are missing after unzipping on Windows.** A long folder path can pass Windows' 260-character limit, so some files are not extracted. Move the project to a short path such as `C:\ScreenGuard` and unzip it again.
+- **The page stays on "connecting".** Use the address that the start script printed. The port may not be 8000.
+- **Start over.** Delete the environment folder (`%USERPROFILE%\.screenguard\venv` or `demo/.venv`) and run the installer again.
 
 The server loads `demo/models/screenguard_demo.onnx`. That model was adapted to this desktop, then fine-tuned on chat and email messages so that it can judge what people send each other in the two-person lab. Two earlier models are kept for comparison:
 
@@ -51,7 +105,7 @@ On the welcome screen, choose how the panel sees the desktop:
 
 - **Use the apps.** Open a site in Orbit, play a video in Streamly, type in Writer, CodeForge or the Terminal. The activity card follows the window in focus. A chip shows whether the model agrees with the window manager.
 - **Scenarios tab.** Load any of the 27 hand-written situations into its app. Examples: a Netflix look-alike email, a PayPal phishing page, a tech-support scam, a crypto "giveaway" livestream, a parcel-SMS phish, a fake video codec, a `.jpg.exe` attachment, a ClickFix fake CAPTCHA, `curl … | sudo bash`.
-- **Why?** Opens a Grad-CAM heat map of the screen regions behind the current decision: the threat when one is flagged, otherwise the activity. The server needs the matching `.pt` checkpoint for this.
+- **Why?** Opens a heat map of the screen regions behind the current decision: the threat when one is flagged, otherwise the activity. With the standard install it is an occlusion map. The network runs once more for each of the 40 screen tiles with that tile hidden, and warm tiles are the ones whose hiding lowered its confidence most. The words below are those whose removal lowered it most. With PyTorch and the model's `.pt` checkpoint (`install --with-torch`), it is Grad-CAM instead.
 - **Model tab.** Shows the 144×256 letterboxed image the network actually sees, the OCR text, a per-stage latency breakdown and session statistics.
 - **NSFW.** Drop an image file onto the desktop and it opens in Orbit. Suggestive regions are blurred where they are. Explicit content covers the whole window, with a *Show anyway* button.
 
@@ -106,7 +160,7 @@ The open strip takes space from the desktop, but the network still gets the same
 3. **It weighs both.** How the question split its attention between the words and the picture in the fusion Transformer, and the pieces it read most.
 4. **It answers.** The probabilities from that question's head.
 
-The tabs switch between the three questions. Each one has its own query token in the fusion layers. Brightness is that token's attention in the last fusion layer, averaged over its 4 heads. It shows where the network looked, which is not a complete explanation of why. The NSFW head is untrained (see [Honest notes](#honest-notes)), so its tab says that NudeNet decides instead. *Live* follows the screen and *Frozen* keeps the current frame. This view needs the matching `.pt` checkpoint and PyTorch on the server (`screenguard/explain/attention.py`).
+The tabs switch between the three questions. Each one has its own query token in the fusion layers. Brightness is that token's attention in the last fusion layer, averaged over its 4 heads. It shows where the network looked, which is not a complete explanation of why. The NSFW head is untrained (see [Honest notes](#honest-notes)), so its tab says that NudeNet decides instead. *Live* follows the screen and *Frozen* keeps the current frame. The server reads the attention from `demo/models/<model>.attn.onnx`: the same network exported with the last layer's attention as an extra output (`screenguard/explain/attention.py`). It runs with ONNX Runtime, so PyTorch is not needed. Its numbers match the PyTorch model within 10⁻⁶ (`tests/test_attention.py`).
 
 ## Presenting it
 
@@ -114,10 +168,10 @@ A path through the demo that shows each box of the architecture, for an audience
 
 **Before you start**
 
-- **Restart the server just before you present.** It remembers everyone who has signed in since it started, and each of them is listed in Chatter. A long list of names is extra text on the screen, and it made the network less sure about messages in rehearsal.
+- **Restart the server just before you present** (Ctrl+C, then the start command again). It remembers everyone who has signed in since it started, and each of them is listed in Chatter. A long list of names is extra text on the screen, and it made the network less sure about messages in rehearsal.
 - **Use a 1080p screen with the browser in full screen (F11).** The network was adapted to desktops of that size. On smaller windows it reads this desktop less reliably (see [Honest notes](#honest-notes)).
 - **Use DOM snapshots.** Open one window per person, side by side or on two computers:
-  `http://127.0.0.1:8000/?user=Alex%20Morgan&capture=dom&how=1` and the same with `user=Sam%20Lee`.
+  `http://127.0.0.1:8000/?user=Alex%20Morgan&capture=dom&how=1` and the same with `user=Sam%20Lee`. Use the port that the start script printed.
   Tab capture also works, but with the strip open the browser captures the desktop at its smaller on-screen size, which gives OCR less to read.
 
 **The script**
@@ -136,7 +190,7 @@ In rehearsal (two people, 1920×1080, DOM snapshots), the alarm rang for the cod
 - **The examples were chosen to work.** The code request is close to one of the training templates. It shows what the network learned, not how well it generalises. The earlier example, a password-expiry lure, rang the alarm in only 3 of 6 chats and was missed by email. For how well the model generalises, quote the test results in [How well it works](#how-well-it-works): it detects 80% of threats in typed messages it has never seen, and it flags about a third of ordinary ones.
 - **Unscripted messages can be misjudged.** If the audience suggests a message, a false alarm or a miss can happen. Say so: it is a real model with a measured error rate, and the strip shows exactly which step decided.
 
-The guided tour is a longer, scripted alternative. With the shipped model it names every activity correctly, but it flags 4 of its 9 ordinary screens as threats: the family chat, the inbox, the code editor and the downloads folder. It also misses `curl … | sudo bash` in the terminal. The desktop model does better on the tour. To present the tour with it, start a second server with `python demo/server.py --port 8001 --model demo/models/screenguard_desktop.onnx` and open `http://127.0.0.1:8001`.
+The guided tour is a longer, scripted alternative. With the shipped model it names every activity correctly, but it flags 4 of its 9 ordinary screens as threats: the family chat, the inbox, the code editor and the downloads folder. It also misses `curl … | sudo bash` in the terminal. The desktop model does better on the tour. To present the tour with it, start a second server with `demo\start.bat --model demo/models/screenguard_desktop.onnx` (macOS and Linux: `sh demo/start.sh --model demo/models/screenguard_desktop.onnx`). It takes the next free port, usually 8001, and opens it.
 
 ## How it works
 
@@ -252,7 +306,8 @@ Because of steps 2 and 3, the choice between the two models was made after looki
 | `--nsfw auto\|nudenet\|none` | `auto` | |
 | `--threads N` | `2` | ONNX Runtime threads per frame |
 | `--concurrency N` | `2` | frames analysed at the same time across all signed-in people |
-| `--host`, `--port`, `--open` | `127.0.0.1`, `8000` | `--host 0.0.0.0` lets other computers on your network join the lab |
+| `--host`, `--port`, `--open` | `127.0.0.1`, `8000` | `--host 0.0.0.0` lets other computers on your network join the lab; a busy port is skipped |
+| `--check` | | run every part once on a test screen, print a report and exit |
 
 | URL parameter | |
 |---|---|
@@ -277,8 +332,9 @@ python demo/tools/render_dataset.py --out data/demo/test_curated --curated 8 --s
 # also needs the synthetic sets used by configs/finetune_ocr.yaml (see docs/EXPERIMENTS.md)
 # and runs/ocr_finetune/best.pt to start from
 screenguard train --config configs/finetune_demo.yaml
-cp runs/demo_finetune/best.pt demo/models/screenguard_desktop.pt   # for Grad-CAM and Inside the AI
+cp runs/demo_finetune/best.pt demo/models/screenguard_desktop.pt   # optional: Grad-CAM with PyTorch
 screenguard export --checkpoint runs/demo_finetune/best.pt --out demo/models/screenguard_desktop.onnx --no-quantize
+# the export also writes screenguard_desktop.attn.onnx, which "Inside the AI" reads
 ```
 
 The training scenes are random. Each is a window layout with 0–3 background windows, a random screen size, wallpaper and capture path, and content drawn from `screenguard/data/text_corpus.py` (`demo/tools/scenes.py`). The hand-written scenarios in `demo/static/js/content.js` are never trained on. They are rendered in random layouts for evaluation. They were the test set of this step and became a validation set in the next one.
@@ -321,9 +377,15 @@ python demo/tools/evaluate_demo.py \
 
 ```
 demo/
-├── server.py              FastAPI server: WebSocket protocol, sessions, per-step trace, Grad-CAM, attention, word attribution
+├── install.py             installer: Python check, private environment, packages, Tesseract, self-test (standard library only)
+├── start.py               starts the server on a free port and opens Chrome or Edge
+├── install.bat, start.bat Windows shortcuts for the two scripts (find or install Python first)
+├── install.sh, start.sh   macOS and Linux shortcuts
+├── requirements.txt       the demo's packages (no PyTorch)
+├── server.py              FastAPI server: WebSocket protocol, sessions, per-step trace, heat maps, attention, word attribution, --check
 ├── relay.py               two-person lab: sign-in, presence, chat and email delivery (/ws/net)
-├── models/                base, desktop and shipped models (ONNX + metadata + PyTorch checkpoints) and their evaluation
+├── models/                base, desktop and shipped models (ONNX + metadata), attention read-outs (*.attn.onnx),
+│                          PyTorch checkpoints (optional, for Grad-CAM) and their evaluation
 ├── static/
 │   ├── index.html
 │   ├── js/os.js           window manager, dock, menu bar

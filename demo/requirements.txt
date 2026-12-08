@@ -1,9 +1,13 @@
-# ScreenGuard Live Lab: python demo/server.py
-fastapi>=0.110
-uvicorn[standard]>=0.29      # includes the WebSocket implementation
-onnxruntime>=1.17
-pillow>=10.1
-numpy>=1.24
-# Optional NSFW expert (safe / suggestive / explicit). Review the NudeNet license for your use case.
+# ScreenGuard Live Lab: what the demo needs to run. No PyTorch: the network runs with ONNX Runtime.
+# Installed by `python demo/install.py` (or demo\install.bat / sh demo/install.sh) into its own virtual environment.
+numpy>=1.23
+pillow>=9.5
+onnxruntime>=1.16
+fastapi>=0.100
+uvicorn>=0.23
+websockets>=10.4             # the WebSocket implementation uvicorn uses
+# Optional, installed by install.py when possible: the NSFW expert (safe / suggestive / explicit).
+# Review the NudeNet license for your use case.
 # nudenet>=3.4
+# Optional: PyTorch adds Grad-CAM for "Why?" (otherwise an occlusion map); `python demo/install.py --with-torch`.
 # Optional, only to regenerate the adaptation dataset: playwright (with a Chromium build) and Tesseract.

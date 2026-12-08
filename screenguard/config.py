@@ -98,7 +98,7 @@ class Config:
     def load(cls, path: Optional[str] = None, overrides: Optional[List[str]] = None) -> "Config":
         d: Dict[str, Any] = {}
         if path:
-            d = yaml.safe_load(Path(path).read_text()) or {}
+            d = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
         for ov in overrides or []:
             if "=" not in ov:
                 raise ValueError(f"Override must look like section.key=value, got {ov!r}")
@@ -111,4 +111,4 @@ class Config:
         return cls.from_dict(d)
 
     def save(self, path: str) -> None:
-        Path(path).write_text(json.dumps(self.to_dict(), indent=2))
+        Path(path).write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")

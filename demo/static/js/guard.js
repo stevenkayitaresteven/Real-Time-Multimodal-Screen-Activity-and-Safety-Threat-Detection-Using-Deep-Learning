@@ -763,14 +763,18 @@ class Guard {
   explain() {
     if (!this.last) return;
     this._send({ type: 'explain', task: this.last.threat.label === 'benign' ? 'activity' : 'threat' });
-    this.toast({ level: 'info', icon: 'wand-sparkles', title: 'Computing Grad-CAM…', text: 'Back-propagating the decision through the vision branch.' });
+    const occl = this.info?.explain_method === 'occlusion';
+    this.toast({ level: 'info', icon: 'wand-sparkles', title: occl ? 'Computing the heat map…' : 'Computing Grad-CAM…',
+      text: occl ? 'Hiding one part of the screen at a time to see which parts the decision depends on.' : 'Back-propagating the decision through the vision branch.' });
   }
 
   _showExplain(m) {
     if (m.error) { this.toast({ level: 'info', title: 'Explanation unavailable', text: m.error }); return; }
     const meta = (m.task === 'threat' ? THREAT : ACT)[m.label] || { name: m.label };
     const modal = el(`<div class="g-modal"><div class="g-modal-card"><header><b>${icon('wand-sparkles', 16)}Why “${esc(meta.name)}”?</b><button class="g-icbtn">${icon('x', 16)}</button></header>
-      <img src="${m.overlay}" alt="Grad-CAM heat-map"><p>Grad-CAM heat-map of the vision branch for the <b>${m.task}</b> head: warm areas pushed the decision the most.</p>
+      ${m.method === 'occlusion'
+        ? `<img src="${m.overlay}" alt="Occlusion heat-map"><p>Occlusion heat-map for the <b>${m.task}</b> head: hiding a warm area lowers the network's confidence the most. The words are the ones whose removal lowers it the most.</p>`
+        : `<img src="${m.overlay}" alt="Grad-CAM heat-map"><p>Grad-CAM heat-map of the vision branch for the <b>${m.task}</b> head: warm areas pushed the decision the most.</p>`}
       ${m.top_words?.length ? `<div class="g-words">${m.top_words.map((w) => `<span>${esc(Array.isArray(w) ? w[0] : w)}</span>`).join('')}</div>` : ''}</div></div>`);
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     const close = () => { modal.remove(); document.removeEventListener('keydown', onKey); };

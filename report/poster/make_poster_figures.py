@@ -208,7 +208,7 @@ def fig_architecture(w=8.95, h=4.75):
 # --------------------------------------------------------------------------- #
 def fig_timeline(w=8.8, h=2.75):
     """Smoothed risk over the scripted session with real OCR: alerts fire on all 5 threats, none on benign screens."""
-    rs = [json.loads(l) for l in (ROOT / "runs/monitor_events.jsonl").read_text().splitlines()][-65:]
+    rs = [json.loads(l) for l in (ROOT / "runs/monitor_events.jsonl").read_text(encoding="utf-8").splitlines()][-65:]
     from screenguard.realtime.capture import SyntheticSession
 
     script = SyntheticSession.DEFAULT_SCRIPT

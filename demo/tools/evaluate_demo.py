@@ -148,10 +148,10 @@ def main(argv=None):
                   f"FAR {td['false_alarm_rate'] if td['false_alarm_rate'] is not None else float('nan'):.3f} DR {td['detection_rate'] if td['detection_rate'] is not None else float('nan'):.3f}", flush=True)
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(a.out).write_text(json.dumps(results, indent=1))
+        Path(a.out).write_text(json.dumps(results, indent=1), encoding="utf-8")
     if a.markdown:
         Path(a.markdown).parent.mkdir(parents=True, exist_ok=True)
-        Path(a.markdown).write_text(markdown(results))
+        Path(a.markdown).write_text(markdown(results), encoding="utf-8")
 
 
 if __name__ == "__main__":

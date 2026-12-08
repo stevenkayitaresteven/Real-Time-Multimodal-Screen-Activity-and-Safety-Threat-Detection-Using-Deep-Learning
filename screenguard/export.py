@@ -31,7 +31,8 @@ def _dummy_inputs(meta_cfg, seed: int = 0):
     return img, ids
 
 
-def export_onnx(checkpoint: str, out_path: str, opset: int = 17, quantize: bool = True, verify: bool = True) -> Dict:
+def export_onnx(checkpoint: str, out_path: str, opset: int = 17, quantize: bool = True, verify: bool = True,
+                attention: bool = True) -> Dict:
     model, ck = load_checkpoint(checkpoint)
     cfg = ck["config_obj"]
     wrapper = ExportWrapper(model).eval()
@@ -49,8 +50,13 @@ def export_onnx(checkpoint: str, out_path: str, opset: int = 17, quantize: bool 
             "modalities": list(cfg.model.modalities), "vision": cfg.model.vision, "fusion": cfg.model.fusion,
             "inputs": {"image": "float32 [B,3,H,W], RGB, letterboxed, ImageNet-normalised",
                        "text_ids": "int64 [B,L], byte tokens: 0=PAD 1=CLS 2=newline, byte+4"}}
-    out.with_suffix(".json").write_text(json.dumps(meta, indent=2))
+    out.with_suffix(".json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     report: Dict = {"onnx": str(out), "onnx_mb": round(out.stat().st_size / 2**20, 3)}
+    if attention and hasattr(model.fusion, "task_tokens"):  # "Inside the AI" without PyTorch: <name>.attn.onnx
+        from .explain.attention import export_attention_onnx
+
+        report["attention"] = export_attention_onnx(model, tuple(cfg.data.img_size), cfg.data.max_text_len,
+                                                    str(out.with_name(out.stem + ".attn.onnx")), opset)
 
     if verify or quantize:
         import onnxruntime as ort

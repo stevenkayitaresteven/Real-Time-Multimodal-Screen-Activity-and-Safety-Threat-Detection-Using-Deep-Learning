@@ -28,7 +28,7 @@ def test_pipeline_on_synthetic_session(tiny_checkpoint, tmp_path):
     sink = JsonlSink(str(log))
     sink(first)
     sink.close()
-    rec = json.loads(log.read_text().splitlines()[0])
+    rec = json.loads(log.read_text(encoding="utf-8").splitlines()[0])
     assert "text_redacted" not in rec and "_text" not in rec  # privacy: no screen text by default
 
 

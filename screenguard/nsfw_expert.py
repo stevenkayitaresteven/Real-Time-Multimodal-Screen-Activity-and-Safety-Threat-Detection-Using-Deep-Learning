@@ -160,7 +160,16 @@ def load_nsfw_expert(kind: str = "auto") -> Optional[NudeNetExpert]:
         return None
     if kind in ("auto", "nudenet"):
         if NudeNetExpert.available():
-            return NudeNetExpert()
+            try:
+                expert = NudeNetExpert()
+                expert(Image.new("RGB", (64, 64), "white"))  # fail now, not on the first frame
+                return expert
+            except Exception as exc:  # a broken install (model file, OpenCV) must not stop the rest of ScreenGuard
+                if kind == "nudenet":
+                    raise
+                print(f"[screenguard] NudeNet is installed but failed to start ({exc.__class__.__name__}: {exc}); "
+                      "NSFW detection is off")
+                return None
         if kind == "nudenet":
             raise ImportError("NudeNet is not installed: pip install nudenet")
     return None

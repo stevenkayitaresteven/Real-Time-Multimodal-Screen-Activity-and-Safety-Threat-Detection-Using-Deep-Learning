@@ -26,7 +26,7 @@ def prepare_assets():
             raise SystemExit("Pass the template PDF once to extract its logo: python report/render.py <template.pdf>")
         subprocess.run(["pdfimages", "-png", "-f", "1", "-l", "1", tpl, str(ASSETS / "tpl")], check=True)
     sizes = {p.name: Image.open(p).size for p in sorted((REP / "figures").glob("*.png"))}
-    (ASSETS / "sizes.json").write_text(json.dumps(sizes, indent=1))
+    (ASSETS / "sizes.json").write_text(json.dumps(sizes, indent=1), encoding="utf-8")
 
 
 def build_and_convert():
@@ -69,9 +69,9 @@ prev = None
 for it in range(4):
     build_and_convert()
     pages = page_texts()
-    headings = json.loads((REP / "assets/headings.json").read_text())
+    headings = json.loads((REP / "assets/headings.json").read_text(encoding="utf-8"))
     found = locate(pages, headings)
-    TOC.write_text(json.dumps(found, indent=1))
+    TOC.write_text(json.dumps(found, indent=1), encoding="utf-8")
     print(f"pass {it + 1}: {len(pages) - 1} pages, {len(found)}/{len(headings)} headings located")
     if found == prev:
         break

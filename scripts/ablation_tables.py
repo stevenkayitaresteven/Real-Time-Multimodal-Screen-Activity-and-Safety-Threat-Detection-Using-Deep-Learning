@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-abl = json.loads((ROOT / "docs/results/ablations.json").read_text())
+abl = json.loads((ROOT / "docs/results/ablations.json").read_text(encoding="utf-8"))
 
 
 def f(v, d=3):

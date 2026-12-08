@@ -176,3 +176,34 @@ def test_relay_rejects_bad_names():
         r.join("  \u200b ")
     assert r.join("Zoë  Adébáyọ̀")["handle"] == "zoe.adebayo"
     assert len(r.join("x" * 500)["name"]) == 40
+
+
+def test_shipped_demo_runs_without_pytorch():
+    """The demo's install has no PyTorch: the server must import, analyse, explain and show attention without it."""
+    pytest.importorskip("onnxruntime")
+    import subprocess
+    import textwrap
+
+    model = ROOT / "demo" / "models" / "screenguard_demo.onnx"
+    if not model.exists():
+        pytest.skip("shipped demo model not present")
+    code = textwrap.dedent(f"""
+        import sys, importlib.util
+        sys.modules["torch"] = None  # any `import torch` now fails
+        spec = importlib.util.spec_from_file_location("demo_server", r"{ROOT / 'demo' / 'server.py'}")
+        srv = importlib.util.module_from_spec(spec); spec.loader.exec_module(srv)
+        from pathlib import Path
+        eng = srv.Engine(Path(r"{model}"), ocr="none", nsfw="none", threads=1)
+        assert eng.explainer is None and eng.attention is not None and eng.info["explain_method"] == "occlusion"
+        s = eng.new_session()
+        r = s.process({{"image": {data_url()!r}, "text_source": "dom", "dom_text": "Verify your PayPal account now"}})
+        assert r["analyzed"], r
+        i = s.inside()
+        assert "error" not in i and i["grid"] == [5, 8] and i["pieces"], i
+        e = s.explain("threat")
+        assert e["method"] == "occlusion" and e["overlay"].startswith("data:image/jpeg"), e.get("error")
+        print("ok")
+    """)
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, encoding="utf-8", errors="replace",
+                         timeout=120, cwd=str(ROOT))
+    assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stderr[-2000:]

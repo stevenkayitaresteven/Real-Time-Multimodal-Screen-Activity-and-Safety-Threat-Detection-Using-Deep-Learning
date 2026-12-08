@@ -34,7 +34,7 @@ def _cmd_evaluate(a: argparse.Namespace) -> None:
     rep = evaluate_checkpoint(a.checkpoint, a.manifest, a.text_field, a.ocr_noise, a.drop_text, threads=a.threads)
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(a.out).write_text(json.dumps(rep, indent=2))
+        Path(a.out).write_text(json.dumps(rep, indent=2), encoding="utf-8")
     print(rows_to_markdown([summary_row(Path(a.checkpoint).parent.name, rep)]))
 
 
@@ -64,7 +64,7 @@ def _cmd_benchmark(a: argparse.Namespace) -> None:
     for k, v in comp.items():
         print(f"  {k:24s} mean {v['mean_ms']:8.2f} ms   p95 {v['p95_ms']:8.2f} ms")
     if a.out:
-        Path(a.out).write_text(json.dumps({"models": rows, "components": comp}, indent=2))
+        Path(a.out).write_text(json.dumps({"models": rows, "components": comp}, indent=2), encoding="utf-8")
 
 
 def _build_analyzer(a: argparse.Namespace):
@@ -87,7 +87,7 @@ def _cmd_analyze(a: argparse.Namespace) -> None:
     for path in a.images:
         with Image.open(path) as im:
             img = im.convert("RGB")
-        text = Path(a.text_file).read_text() if a.text_file else None
+        text = Path(a.text_file).read_text(encoding="utf-8") if a.text_file else None
         res = an.analyze(img, text=text)
         res.pop("_text", None)
         if a.json:

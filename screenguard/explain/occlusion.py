@@ -1,4 +1,4 @@
-"""Which on-screen text made the network decide? Model-only text attribution by occlusion.
+"""Which on-screen text (and which screen tiles) made the network decide? Model-only attribution by occlusion.
 
 The explanation has two stages, and each stage is one batched forward pass of the deployed network (ONNX or
 PyTorch, no gradients). The rules play no part in it.
@@ -87,3 +87,38 @@ def text_occlusion(logits_fn: Callable[[np.ndarray, np.ndarray], np.ndarray], im
         order = np.argsort(-d)
         out["words"] = [(passage[spans[i][0]:spans[i][1]], round(float(d[i]), 3)) for i in order[:top_k] if d[i] > 0.05]
     return out
+
+
+def visual_occlusion(logits_fn: Callable[[np.ndarray, np.ndarray], np.ndarray], image: np.ndarray, ids: np.ndarray,
+                     grid=(5, 8), target: Optional[int] = None, batch: int = 20) -> Dict:
+    """Which parts of the screen made the network decide? Hide one tile at a time and measure the fall.
+
+    The model input is cut into ``grid`` tiles (by default the vision encoder's own 5 x 8 token grid). Each variant
+    replaces one tile with the dataset mean (zero after normalisation) and keeps the text, so the map shows what
+    the *image* contributed. A tile's score is how much the target probability falls without it (never negative).
+    Forward passes only, so it runs with ONNX Runtime: 1 + rows x cols passes (41 for the demo model, about 0.3 s).
+
+    Args:
+        logits_fn: maps ``(images [B,3,H,W], ids [B,L])`` to (temperature-scaled) logits ``[B, C]`` of one task.
+        image: one preprocessed image ``[3,H,W]``; ids: its encoded text ``[L]``.
+
+    Returns ``target``, ``p`` (target probability on the full input), ``drop`` (``[rows, cols]``) and ``variants``.
+    """
+    rows, cols = int(grid[0]), int(grid[1])
+    _, h, w = image.shape
+    p0 = _softmax(np.asarray(logits_fn(image[None], ids[None]), dtype=np.float64)[0])
+    if target is None:
+        target = int(np.argmax(p0))
+    ys = np.linspace(0, h, rows + 1).round().astype(int)
+    xs = np.linspace(0, w, cols + 1).round().astype(int)
+    tiles = [(ys[r], ys[r + 1], xs[c], xs[c + 1]) for r in range(rows) for c in range(cols)]
+    probs = []
+    for i in range(0, len(tiles), batch):
+        chunk = tiles[i:i + batch]
+        x = np.repeat(image[None], len(chunk), axis=0)
+        for j, (y0, y1, x0, x1) in enumerate(chunk):
+            x[j, :, y0:y1, x0:x1] = 0.0
+        z = np.asarray(logits_fn(x, np.repeat(ids[None], len(chunk), axis=0)), dtype=np.float64)
+        probs.append(_softmax(z)[:, target])
+    drop = np.clip(p0[target] - np.concatenate(probs), 0, None).reshape(rows, cols)
+    return {"target": target, "p": float(p0[target]), "drop": drop, "variants": 1 + len(tiles)}

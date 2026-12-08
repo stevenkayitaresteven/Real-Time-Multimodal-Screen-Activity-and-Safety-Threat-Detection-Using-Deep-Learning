@@ -52,7 +52,7 @@ class OnnxBackend(Backend):
         meta_path = Path(path).with_suffix(".json")
         if not meta_path.exists():
             meta_path = Path(str(path).replace(".int8.onnx", ".onnx")).with_suffix(".json")
-        self.meta = json.loads(meta_path.read_text())
+        self.meta = json.loads(meta_path.read_text(encoding="utf-8"))
         opts = ort.SessionOptions()
         if threads:
             opts.intra_op_num_threads = threads

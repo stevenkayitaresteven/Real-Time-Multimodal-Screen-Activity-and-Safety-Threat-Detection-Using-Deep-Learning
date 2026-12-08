@@ -124,7 +124,7 @@ def fig_model():
     rec = man = None
     for cand in ("data/synth/test_hires/manifest.jsonl", "data/synth/train_hires/manifest.jsonl"):
         m = ROOT / cand
-        hits = [json.loads(l) for l in m.read_text().splitlines()]
+        hits = [json.loads(l) for l in m.read_text(encoding="utf-8").splitlines()]
         hits = [r for r in hits if (r["activity"], r["threat"]) == ("web_browsing", "phishing") and r["device"] == "desktop"]
         if hits:
             rec, man = hits[0], m
@@ -418,7 +418,7 @@ def fig_decision():
 # Result figures specific to the report
 # --------------------------------------------------------------------------- #
 def fig_timeline():
-    rs = [json.loads(l) for l in (ROOT / "runs/monitor_events.jsonl").read_text().splitlines()][-65:]
+    rs = [json.loads(l) for l in (ROOT / "runs/monitor_events.jsonl").read_text(encoding="utf-8").splitlines()][-65:]
     from screenguard.realtime.capture import SyntheticSession
 
     script = SyntheticSession.DEFAULT_SCRIPT
@@ -465,8 +465,8 @@ def fig_timeline():
 def fig_ocr_gap():
     import numpy as np
 
-    main = json.loads((ROOT / "docs/results/test_hires_ocr_text.json").read_text())
-    ft = json.loads((ROOT / "docs/results/ocr_finetune/test_hires_ocr_text.json").read_text())
+    main = json.loads((ROOT / "docs/results/test_hires_ocr_text.json").read_text(encoding="utf-8"))
+    ft = json.loads((ROOT / "docs/results/ocr_finetune/test_hires_ocr_text.json").read_text(encoding="utf-8"))
     fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.7), gridspec_kw={"width_ratios": [9, 5]})
     for ax, task, title in [(axes[0], "activity", "Activity recall"), (axes[1], "threat", "Threat recall")]:
         cls = list(main["model"][task]["per_class"].keys())
@@ -494,7 +494,7 @@ def fig_ocr_gap():
 
 
 def fig_training():
-    log = [json.loads(l) for l in (ROOT / "runs/main/train_log.jsonl").read_text().splitlines()]
+    log = [json.loads(l) for l in (ROOT / "runs/main/train_log.jsonl").read_text(encoding="utf-8").splitlines()]
     ep = [r["epoch"] for r in log]
     fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.4))
     axes[0].plot(ep, [r["train_loss"]["activity"] for r in log], marker="o", ms=3.5, color=BLUE, label="activity")
@@ -521,7 +521,7 @@ def fig_console():
     """Render real monitor output as a terminal-style image."""
     from PIL import Image, ImageDraw, ImageFont
 
-    lines = (ROOT / "docs/results/monitor_demo.txt").read_text().splitlines()
+    lines = (ROOT / "docs/results/monitor_demo.txt").read_text(encoding="utf-8").splitlines()
     keep = [l for l in lines[1:] if l.strip() and not l.startswith(("{", "}", '  "', "alerts raised"))][:24]
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", 26)
     W, lh = 2300, 38
